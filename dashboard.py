@@ -483,7 +483,7 @@ def load_latest_data():
                         if 'CHI' in df.columns: df['CHI'] = pd.to_numeric(df['CHI'], errors='coerce').fillna(0).round().astype(int)
                         if 'OBRA GD' in df.columns: df['OBRA GD'] = df['OBRA GD'].fillna('')
             except Exception as e:
-                st.sidebar.warning(f"Erro ao carregar Mesão Diário: {e}")
+                st.warning(f"Erro ao carregar Mesão Diário: {e}")
             # --------------------------------
 
             # Reconciliação defensiva final para garantir que nenhuma coluna fique com _x ou _y
@@ -679,22 +679,33 @@ if df is not None:
         badge_style = "background: linear-gradient(135deg, #10b981, #047857); color: #fff;"
         badge_label = "👤 OPERACIONAL"
 
-    st.sidebar.markdown(f"""
-        <div style="background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(255,255,255,0.08); padding: 12px; border-radius: 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.2);">
-            <div style="width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #06b6d4, #3b82f6); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; color: #fff; box-shadow: 0 0 10px rgba(6,182,212,0.4); flex-shrink: 0;">
-                {iniciais}
-            </div>
-            <div style="flex: 1; min-width: 0;">
-                <div style="font-weight: 700; font-size: 0.85rem; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                    {user_nome}
-                </div>
-                <span style="display: inline-block; margin-top: 2px; padding: 2px 8px; border-radius: 6px; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.5px; {badge_style}">
-                    {badge_label}
-                </span>
-            </div>
-        </div>
+    # Oculta o menu lateral globalmente (Opção 3: filtros contextuais sem sidebar)
+    st.markdown("""
+        <style>
+        section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {
+            display: none !important;
+        }
+        header[data-testid="stHeader"] {
+            height: 0px !important;
+            min-height: 0px !important;
+            background: transparent !important;
+        }
+        .block-container, [data-testid="stMainBlockContainer"] {
+            padding-top: 0.75rem !important;
+        }
+        /* Padroniza botões de atalho de período (altura fixa e sem quebra de linha) */
+        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stButton"] button {
+            white-space: nowrap !important;
+            padding: 2px 6px !important;
+            font-size: 0.74rem !important;
+            font-weight: 600 !important;
+            height: 34px !important;
+            min-height: 34px !important;
+            line-height: 1 !important;
+        }
+        </style>
     """, unsafe_allow_html=True)
-    
+
     # STATUS DA CONEXÃO COM O BANCO DE DADOS
     db_status = db_manager.get_db_status()
     if db_status.get("is_network"):
@@ -708,19 +719,7 @@ if df is not None:
         status_title = "MODO LOCAL (OFFLINE)"
         status_desc = "Rede inacessível. Conecte-se à VPN Cemig."
 
-    st.sidebar.markdown(f"""
-        <div style="{status_bg} padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-            <div style="width: 8px; height: 8px; border-radius: 50%; background: {status_dot}; box-shadow: 0 0 8px {status_dot}; flex-shrink: 0;"></div>
-            <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 0.68rem; font-weight: 800; color: #f8fafc; letter-spacing: 0.4px;">{status_title}</div>
-                <div style="font-size: 0.62rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{status_desc}</div>
-            </div>
-        </div>
-    """, unsafe_allow_html=True)
-    
-    # 2. BLOCO PERÍODO & ATALHOS
-    st.sidebar.markdown("<div style='font-size:0.75rem; font-weight:800; color:#38bdf8; letter-spacing:0.5px; margin-bottom:4px;'>📅 PERÍODO DE ANÁLISE</div>", unsafe_allow_html=True)
-    
+    # Prepara datas e opções antes de renderizar o cabeçalho em 2 colunas
     col_filtro_data = next((c for c in df.columns if 'inicio' in c.lower() or 'início' in c.lower()), col_data)
     if col_filtro_data != col_data:
          df[col_filtro_data] = pd.to_datetime(df[col_filtro_data], dayfirst=True, errors='coerce')
@@ -758,19 +757,9 @@ if df is not None:
     if "reset_all_signal" in st.session_state:
         st.session_state.pop("reset_all_signal")
         st.session_state["v_filter_date"] = (hoje_date, default_max)
-        if "v_filter_resp" in st.session_state: st.session_state.pop("v_filter_resp")
-        if "v_filter_malha" in st.session_state: st.session_state.pop("v_filter_malha")
-        if "v_filter_regiao" in st.session_state: st.session_state.pop("v_filter_regiao")
-
-    filtro_data = st.sidebar.date_input(
-        "Filtrar por Período", 
-        value=(hoje_date, default_max), 
-        min_value=min_value_picker, 
-        max_value=max_value_picker, 
-        format="DD/MM/YYYY",
-        label_visibility="collapsed",
-        key="v_filter_date"
-    )
+        for k_rst in ["v_filter_resp", "v_filter_resp_sel", "v_filter_malha", "v_filter_regiao", "v_filter_regiao_sel"]:
+            if k_rst in st.session_state:
+                st.session_state.pop(k_rst)
 
     try:
         get_du_date = lambda offset: ajustar_fim_periodo(
@@ -788,70 +777,12 @@ if df is not None:
         date_du10 = ajustar_fim_periodo(hoje_date + timedelta(days=12))
         date_du11 = ajustar_fim_periodo(hoje_date + timedelta(days=13))
 
-    # Botões de atalho rápido de período (Grade 2 Colunas)
-    st.sidebar.markdown("""
-        <style>
-        div[data-testid="stSidebar"] div[data-testid="stButton"] button {
-            padding: 4px 6px !important;
-            font-size: 0.78rem !important;
-            font-weight: 700 !important;
-            min-height: 32px !important;
-            height: 32px !important;
-            border-radius: 6px !important;
-            white-space: nowrap !important;
-        }
-        </style>
-        <div style='margin-top: 4px; margin-bottom: 6px;'>
-            <strong style='font-size: 0.72rem; color: var(--text-secondary);'>⚡ Atalhos de Período:</strong>
-        </div>
-    """, unsafe_allow_html=True)
-    
-    data_max_str = max_date.strftime('%d/%m/%Y') if max_date else 'Fim'
-    r1_c1, r1_c2 = st.sidebar.columns(2)
-    r1_c1.button("H➔Fim", key="btn_sb_h_max", use_container_width=True, on_click=set_date_preset, args=(hoje_date, max_date), help=f"Hoje até a última data de solicitação ({data_max_str})")
-    r1_c2.button("Reset", key="btn_sb_reset", use_container_width=True, on_click=set_date_preset, args=(hoje_date, default_max), help="Resetar Período Padrão")
-
-    r2_c1, r2_c2 = st.sidebar.columns(2)
-    r2_c1.button("H➔8D", key="btn_sb_h8", use_container_width=True, on_click=set_date_preset, args=(hoje_date, date_du8), help="Hoje até o 8º Dia Útil")
-    r2_c2.button("H➔9D", key="btn_sb_h9", use_container_width=True, on_click=set_date_preset, args=(hoje_date, date_du9), help="Hoje até o 9º Dia Útil")
-
-    r3_c1, r3_c2 = st.sidebar.columns(2)
-    r3_c1.button("H➔10D", key="btn_sb_h10", use_container_width=True, on_click=set_date_preset, args=(hoje_date, date_du10), help="Hoje até o 10º Dia Útil")
-    r3_c2.button("H➔11D", key="btn_sb_h11", use_container_width=True, on_click=set_date_preset, args=(hoje_date, date_du11), help="Hoje até o 11º Dia Útil")
-
-    st.sidebar.markdown("<hr style='border-color: rgba(255,255,255,0.08); margin: 12px 0;' />", unsafe_allow_html=True)
-    
-    # Função utilitária para ordenação segura contra nulos e tipos mistos (evita TypeError float vs str)
     def safe_sorted_unique(series):
         if series is None:
             return []
         vals = [str(x).strip() for x in series.dropna().unique() if str(x).strip() and str(x).strip().lower() != 'nan']
         return sorted(list(set(vals)))
 
-    # 3. BLOCO FOCO OPERACIONAL
-    st.sidebar.markdown("<div style='font-size:0.75rem; font-weight:800; color:#38bdf8; letter-spacing:0.5px; margin-bottom:6px;'>🎯 FOCO OPERACIONAL</div>", unsafe_allow_html=True)
-    
-    lista_responsaveis = safe_sorted_unique(df_top['Responsavel'])
-    if user_nivel == "Usuario":
-        if user_nome in lista_responsaveis:
-            filtro_responsavel = st.sidebar.multiselect("👩‍💻 Responsável (Travado)", options=lista_responsaveis, default=[user_nome], key="v_filter_resp", disabled=True)
-        else:
-            st.sidebar.error(f"Seu nome ({user_nome}) não foi encontrado como responsável.")
-            filtro_responsavel = st.sidebar.multiselect("👩‍💻 Responsável", options=lista_responsaveis, default=lista_responsaveis, key="v_filter_resp")
-    else:
-        filtro_responsaveis_all = safe_sorted_unique(df['Responsavel'])
-        filtro_responsavel = st.sidebar.multiselect("👩‍💻 Responsável", options=filtro_responsaveis_all, default=filtro_responsaveis_all, key="v_filter_resp")
-        
-    df_filtered_resp = df[df['Responsavel'].isin(filtro_responsavel)]
-
-    lista_regioes_total = safe_sorted_unique(df_top[col_regiao])
-    default_regioes = safe_sorted_unique(df_filtered_resp[col_regiao]) if not df_filtered_resp.empty else []
-    filtro_regiao = st.sidebar.multiselect("🗺️ Região", options=lista_regioes_total, default=default_regioes, key="v_filter_regiao")
-
-    # Malha padrão (sem filtro no sidebar)
-    filtro_malha = safe_sorted_unique(df_top[col_malha])
-
-    # 4. BOTÃO DE ATUALIZAÇÃO, RESET GLOBAL E SAIR
     def trigger_refresh_data():
         st.cache_data.clear()
         st.session_state["dados_recarregados_toast"] = True
@@ -860,15 +791,83 @@ if df is not None:
     def trigger_reset_all():
         st.session_state["reset_all_signal"] = True
 
-    st.sidebar.markdown("<div style='margin-top: 10px;'></div>", unsafe_allow_html=True)
-    st.sidebar.button("🔄 Resetar Todos os Filtros", key="btn_global_reset", use_container_width=True, on_click=trigger_reset_all, help="Restaura datas, responsáveis e regiões ao estado padrão")
+    aba_atual_ctx = st.session_state.get("active_tab_nav", "📅 Calendário")
+    exibir_filtros_globais = aba_atual_ctx not in ["📊 Relatórios", "⚙️ Configurações"]
 
-    if st.sidebar.button("🚪 Sair do Sistema", key="btn_logout_sidebar", use_container_width=True, help="Encerrar sessão de usuário"):
-        token_atual = cookie_manager.get("control_token") or st.query_params.get("ctoken")
-        if token_atual:
-            db_manager.remover_sessao(token_atual)
-        safe_delete_cookie(cookie_manager, "control_token")
-        st.query_params.clear()
+    lista_responsaveis = safe_sorted_unique(df_top['Responsavel'])
+    filtro_responsaveis_all = safe_sorted_unique(df['Responsavel'])
+    lista_regioes_total = safe_sorted_unique(df_top[col_regiao])
+
+    # Título do programa + Atualizar Dados + Última Atualização + Relógio no topo absoluto
+    col_hdr_left, col_hdr_right = st.columns([6.6, 3.4], vertical_alignment="center")
+
+    with col_hdr_left:
+        st.markdown("""
+            <h1 style="margin: 0 0 6px 0; font-size: clamp(1.2rem, 1.8vw, 1.95rem); color: var(--accent-color); line-height: 1.15; word-break: normal;">
+                CENTRO DE CONTROLE DA PROGRAMAÇÃO
+            </h1>
+        """, unsafe_allow_html=True)
+
+    with col_hdr_right:
+        st.markdown('<span id="header-refresh-anchor"></span>', unsafe_allow_html=True)
+        col_btn_sair, col_btn, col_info = st.columns([0.24, 0.12, 0.64], vertical_alignment="center")
+        with col_btn_sair:
+            if st.button("🚪 Sair", key="btn_logout_sidebar", use_container_width=True, help="Encerrar sessão de usuário"):
+                token_atual = cookie_manager.get("control_token") or st.query_params.get("ctoken")
+                if token_atual:
+                    db_manager.remover_sessao(token_atual)
+                safe_delete_cookie(cookie_manager, "control_token")
+                st.query_params.clear()
+                for k in list(st.session_state.keys()):
+                    del st.session_state[k]
+                st.rerun()
+        with col_btn:
+            if st.button("🔄", key="btn_refresh_data", help="Atualizar dados agora (limpar cache e recarregar)"):
+                trigger_refresh_data()
+        with col_info:
+            st.markdown(f"""
+            <div style="display: flex; align-items: center; justify-content: flex-end; gap: var(--space-md);">
+                <div style="text-align: right; border-right: 1px solid var(--border-color); padding-right: var(--space-md);">
+                    <div style="color: var(--text-secondary); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px;">Última Atualização</div>
+                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #34d399; font-weight: 700; font-size: 0.85rem;">
+                        <div style="width: 6px; height: 6px; background: #34d399; border-radius: 50%; box-shadow: 0 0 8px #34d399; animation: pulse 2s infinite;"></div>
+                        {data_extracao.strftime('%d/%m/%Y %H:%M') if data_extracao else 'N/A'}
+                    </div>
+                </div>
+                <div style="background: var(--surface-color); padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border-color); box-shadow: inset 0 0 10px rgba(0,0,0,0.2);">
+                    <span id="digital-clock" style="font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--primary-color); letter-spacing: 1px;">{datetime.now().strftime('%H:%M:%S')}</span>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    # Filtros globais preservados em session_state (sem painel no topo)
+    if st.session_state.get("active_tab_nav") == "📊 Relatórios":
+        rel_per_ss = st.session_state.get("rel_global_periodo")
+        filtro_data = rel_per_ss if (isinstance(rel_per_ss, (tuple, list)) and len(rel_per_ss) == 2) else (hoje_date, default_max)
+        if user_nivel == "Usuario" and user_nome in lista_responsaveis:
+            filtro_responsavel = [user_nome]
+        else:
+            rel_resp_ss = st.session_state.get("rel_global_resp", "Todos (Visão Global)")
+            filtro_responsavel = filtro_responsaveis_all if rel_resp_ss == "Todos (Visão Global)" else [rel_resp_ss]
+        rel_reg_ss = st.session_state.get("rel_global_regiao", "Todas (Visão Global)")
+        if rel_reg_ss == "Todas (Visão Global)":
+            filtro_regiao = lista_regioes_total
+        else:
+            filtro_regiao = [r for r in lista_regioes_total if str(r).upper().startswith(str(rel_reg_ss).upper())] or lista_regioes_total
+    else:
+        filtro_data = st.session_state.get("v_filter_date", (hoje_date, default_max))
+        if user_nivel == "Usuario" and user_nome in lista_responsaveis:
+            filtro_responsavel = [user_nome]
+        else:
+            resp_sel_saved = st.session_state.get("v_filter_resp_sel", "Todos")
+            filtro_responsavel = filtro_responsaveis_all if resp_sel_saved == "Todos" else [resp_sel_saved]
+        reg_sel_saved = st.session_state.get("v_filter_regiao_sel", "Todas")
+        filtro_regiao = lista_regioes_total if reg_sel_saved == "Todas" else [reg_sel_saved]
+
+    # Malha padrão
+    filtro_malha = safe_sorted_unique(df_top[col_malha])
+
+    if False:
         st.session_state['logged_in'] = False
         st.session_state['force_logout'] = True
         st.session_state['user_matricula'] = ""
@@ -927,39 +926,7 @@ if df is not None:
         df_conjunto_restrito = df_filtered.iloc[0:0]
         qtd_conjunto_restrito = 0
     
-    # --- CABEÇALHO DE CONTROLE ---
-    col_hdr_left, col_hdr_right = st.columns([6.6, 3.4], vertical_alignment="center")
-
-    with col_hdr_left:
-        st.markdown("""
-            <h1 style="margin: 0; font-size: clamp(1.25rem, 1.9vw, 2.1rem); color: var(--accent-color); line-height: 1.15; word-break: normal;">
-                CENTRO DE CONTROLE DA PROGRAMAÇÃO
-            </h1>
-        """, unsafe_allow_html=True)
-
-    with col_hdr_right:
-        st.markdown('<span id="header-refresh-anchor"></span>', unsafe_allow_html=True)
-        col_btn, col_info = st.columns([0.15, 0.85], vertical_alignment="center")
-        
-        with col_btn:
-            if st.button("🔄", key="btn_refresh_data", help="Atualizar dados agora (limpar cache e recarregar)"):
-                trigger_refresh_data()
-                
-        with col_info:
-            st.markdown(f"""
-            <div style="display: flex; align-items: center; justify-content: flex-end; gap: var(--space-md);">
-                <div style="text-align: right; border-right: 1px solid var(--border-color); padding-right: var(--space-md);">
-                    <div style="color: var(--text-secondary); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px;">Última Atualização</div>
-                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: #34d399; font-weight: 700; font-size: 0.85rem;">
-                        <div style="width: 6px; height: 6px; background: #34d399; border-radius: 50%; box-shadow: 0 0 8px #34d399; animation: pulse 2s infinite;"></div>
-                        {data_extracao.strftime('%d/%m/%Y %H:%M') if data_extracao else 'N/A'}
-                    </div>
-                </div>
-                <div style="background: var(--surface-color); padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border-color); box-shadow: inset 0 0 10px rgba(0,0,0,0.2);">
-                    <span id="digital-clock" style="font-family: 'Space Grotesk', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--primary-color); letter-spacing: 1px;">{datetime.now().strftime('%H:%M:%S')}</span>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    # --- CABEÇALHO DE CONTROLE (movido para o topo) ---
 
     st.markdown("""
     <style>
@@ -1100,7 +1067,7 @@ if df is not None:
     # 3. ABAS DE VISUALIZAÇÃO (Symmetry Mode - Responsivo)
     user_role = getattr(st.session_state, "user_nivel", "ADM")
     if user_role in ["Gerencial", "ADM"]:
-        abas = ["📅 Calendário", "👥 Responsáveis", "📊 Relatórios", "🏙️ Visão por Malha", "🗺️ Visão por Região", "📋 Dados Detalhados"]
+        abas = ["📅 Calendário", "📊 Relatórios", "🏙️ Visão por Malha", "🗺️ Visão por Região", "📋 Dados Detalhados"]
     elif user_role == "SubGerencial":
         abas = ["📅 Calendário", "👥 Responsáveis", "🏙️ Visão por Malha", "🗺️ Visão por Região", "📋 Dados Detalhados"]
     else:
@@ -1288,10 +1255,14 @@ if df is not None:
     if chosen_tab == "🗺️ Visão por Região":
         with st.container():
             st.subheader("Análise Consolidada por Região")
-            df_regiao_agg = df_filtered.groupby(col_regiao).agg(
+            df_reg_base = df_filtered.assign(
+                Aprov_Atrasada=mask_aprovada & (df_filtered['Status_Prazo'] == 'Atrasada'),
+                Aprov_Urgencia=mask_aprovada & (df_filtered['Status_Prazo'] == 'Urgência')
+            )
+            df_regiao_agg = df_reg_base.groupby(col_regiao).agg(
                 Total=('Status_Prazo', 'count'),
-                Atrasadas=('Status_Prazo', lambda x: x.isin(['Atrasada']).sum()),
-                Urgencia=('Status_Prazo', lambda x: (x == 'Urgência').sum()),
+                Atrasadas=('Aprov_Atrasada', 'sum'),
+                Urgencia=('Aprov_Urgencia', 'sum'),
                 Alertas=('Status_Prazo', lambda x: (x == 'Alerta de Prazo').sum())
             ).reset_index()
     
@@ -1311,12 +1282,29 @@ if df is not None:
                     if not df_peso_agg.empty:
                         render_qty_x_weight_chart(df_peso_agg, col_regiao)
     
-            st.dataframe(df_regiao_agg, use_container_width=True, hide_index=True)
+            st.dataframe(df_regiao_agg.rename(columns={
+                col_regiao: 'Região',
+                'Atrasadas': 'Aprovadas (<8 Dias)',
+                'Alertas': 'Aprovadas (com 8 dias)',
+                'Urgencia': 'Fora do prazo',
+                'Total Critico': 'Demanda do dia'
+            }), use_container_width=True, hide_index=True)
 
     # --- ABA 3: DETALHES (Modularizado) ---
     if chosen_tab == "📋 Dados Detalhados":
         with st.container():
-            render_tab_detalhes(df_filtered, col_situacao)
+            import inspect, importlib, views.tab_detalhes as _tab_det_mod
+            if "period_presets" not in inspect.signature(render_tab_detalhes).parameters:
+                importlib.reload(_tab_det_mod)
+                render_tab_detalhes = _tab_det_mod.render_tab_detalhes
+            period_presets_det = {
+                "8D": (hoje_date, date_du8),
+                "9D": (hoje_date, date_du9),
+                "10D": (hoje_date, date_du10),
+                "11D": (hoje_date, date_du11),
+                "TODOS": (hoje_date, max_date),
+            }
+            render_tab_detalhes(df_filtered, col_situacao, period_presets=period_presets_det)
 
     # --- ABA 4: RELATÓRIOS & GESTÃO ---
     if chosen_tab == "📊 Relatórios":
@@ -1353,109 +1341,157 @@ if df is not None:
                     # Extrair apenas a data (YYYY-MM-DD)
                     df_eventos_all['data'] = pd.to_datetime(df_eventos_all['data_evento']).dt.strftime('%Y-%m-%d')
                     
-                    # --- GRÁFICO: Solicitações Tratadas (Equipe) ---
-                    st.subheader("Solicitações Tratadas (Equipe)")
-                    
                     import plotly.express as px
-                    
-                    df_tratadas = df_eventos_all[df_eventos_all['tipo_evento'] == 'TRATADA'].copy()
-                    
-                    datas_unicas = sorted(df_eventos_all['data'].dropna().unique().tolist())
-                    if datas_unicas:
-                        data_min = pd.to_datetime(datas_unicas[0]).date()
-                        data_max = pd.to_datetime(datas_unicas[-1]).date()
-                    else:
-                        data_min = data_max = date.today()
-                        
-                    limite = date(2026, 7, 7)
-                    data_min = max(data_min, limite)
-                    
-                    col_p1, _ = st.columns([1, 4])
-                    with col_p1:
-                        datas_selecionadas = st.date_input(
-                            "Período de Análise:", 
-                            value=(max(data_min, data_max - timedelta(days=15)), data_max), 
-                            min_value=limite, 
-                            max_value=data_max,
-                            key="hist_data_usr"
-                        )
-                    
-                    if isinstance(datas_selecionadas, (tuple, list)):
-                        d_sel_list = list(datas_selecionadas)
-                        if len(d_sel_list) >= 1:
-                            d_inicio = d_sel_list[0]
-                            d_fim = d_sel_list[1] if len(d_sel_list) > 1 else d_sel_list[0]
-                        else:
-                            d_inicio = d_fim = date.today()
-                    else:
-                        d_inicio = d_fim = datas_selecionadas if datas_selecionadas else date.today()
-                        
-                    d_inicio_str = d_inicio.strftime('%Y-%m-%d')
-                    d_fim_str = d_fim.strftime('%Y-%m-%d')
-                    
-                    df_usr_filtered = df_tratadas[
-                        (df_tratadas['data'] >= d_inicio_str) &
-                        (df_tratadas['data'] <= d_fim_str)
-                    ] if not df_tratadas.empty else pd.DataFrame()
-                    
-                    if not df_usr_filtered.empty:
-                        df_user_grouped = df_usr_filtered.groupby(['data', 'nome_responsavel']).size().to_frame(name='Tratadas').reset_index()
-                        df_user_grouped['data_exibicao'] = pd.to_datetime(df_user_grouped['data']).dt.strftime('%d/%m/%Y')
-                        
-                        def rotulo_grafico_responsavel(nome):
-                            if not isinstance(nome, str) or not nome: return ""
-                            parts = nome.strip().split()
-                            if not parts: return ""
-                            if len(parts) >= 2 and parts[0].upper() == 'GABRIEL':
-                                if 'LEANDRO' in parts[1].upper():
-                                    return "G. Leandro"
-                                elif 'LEONARDO' in parts[1].upper():
-                                    return "G. Leonardo"
-                            return parts[0]
 
-                        df_user_grouped['primeiro_nome'] = df_user_grouped['nome_responsavel'].apply(rotulo_grafico_responsavel)
-                        
-                        ordem_usuarios = df_user_grouped.groupby('nome_responsavel')['Tratadas'].sum().sort_values(ascending=False).index.tolist()
-                        
-                        # Garantir ordem cronológica extraindo as datas formatadas na ordem correta
-                        df_user_grouped = df_user_grouped.sort_values('data')
-                        ordem_datas = df_user_grouped['data_exibicao'].unique().tolist()
-                        
-                        fig_user = px.bar(
-                            df_user_grouped, 
-                            x='data_exibicao', 
-                            y='Tratadas', 
-                            color='nome_responsavel',
-                            barmode='group',
-                            text='primeiro_nome',
-                            title=f"Solicitações Tratadas (Equipe): {d_inicio.strftime('%d/%m/%Y')} a {d_fim.strftime('%d/%m/%Y')}",
-                            category_orders={
-                                "nome_responsavel": ordem_usuarios,
-                                "data_exibicao": ordem_datas
-                            }
-                        )
-                        fig_user.update_traces(textposition='outside')
-                        fig_user.update_layout(
-                            xaxis_title="Data", 
-                            yaxis_title="Quantidade Tratada", 
-                            yaxis_tickformat="d",
-                            margin=dict(l=10, r=10, t=35, b=10),
-                            showlegend=False
-                        )
-                        fig_user.update_xaxes(type='category')
-                        st.plotly_chart(fig_user, use_container_width=True)
-                    else:
-                        st.info("Nenhuma solicitação tratada encontrada no período selecionado.")
-                            
-                    # --- Gráfico 3: Performance por Técnico ---
-                    st.markdown("---")
-                    st.subheader("Performance por Técnico")
-                    
-                    todos_usuarios_d1 = sorted(df_eventos_all['nome_responsavel'].dropna().unique().tolist())
+                    # --- Filtro Global da Aba Relatórios (engloba todos os gráficos, exceto Transição de Regiões) ---
+                    todos_usuarios_d1 = sorted([u for u in df_eventos_all['nome_responsavel'].dropna().unique().tolist() if u != 'Não Atribuído'])
+                    regioes_opcoes_rel = ["Todas (Visão Global)"] + db_manager.get_lista_regioes_eventos()
                     hoje = date.today()
                     limite_inferior = date(2026, 7, 7)
                     data_inicio_padrao = max(limite_inferior, hoje - timedelta(days=15))
-                    
+
+                    col_rel_resp, col_rel_reg, _ = st.columns([2.0, 1.4, 3.6])
+                    with col_rel_resp:
+                        rel_resp = st.selectbox(
+                            "Selecione o Responsável:",
+                            options=["Todos (Visão Global)"] + todos_usuarios_d1,
+                            key="rel_global_resp"
+                        )
+                    with col_rel_reg:
+                        rel_reg = st.selectbox(
+                            "Selecione a Região:",
+                            options=regioes_opcoes_rel,
+                            key="rel_global_regiao"
+                        )
+
+                    # --- Análise por Responsável (Divisão de Trabalho) ---
+                    st.markdown("---")
+                    col_tit_eq, col_per_lbl, col_per_inp, col_per_btns = st.columns([2.3, 0.5, 1.35, 2.35], vertical_alignment="center")
+                    with col_tit_eq:
+                        st.subheader("Análise por Responsável")
+                    with col_per_lbl:
+                        st.markdown("<div style='font-size:0.85rem; font-weight:600; text-align:right;'>Período</div>", unsafe_allow_html=True)
+                    with col_per_inp:
+                        rel_datas = st.date_input(
+                            "Período",
+                            value=(hoje, date_du11),
+                            min_value=limite_inferior,
+                            max_value=max_value_picker,
+                            format="DD/MM/YYYY",
+                            label_visibility="collapsed",
+                            key="rel_global_periodo"
+                        )
+                    with col_per_btns:
+                        st.markdown("""
+                            <style>
+                            div[data-testid="stHorizontalBlock"] div[data-testid="stButton"] button[kind="secondary"] {
+                                white-space: nowrap !important;
+                                padding: 2px 6px !important;
+                                font-size: 0.74rem !important;
+                                font-weight: 600 !important;
+                                height: 38px !important;
+                                min-height: 38px !important;
+                                line-height: 1 !important;
+                            }
+                            </style>
+                        """, unsafe_allow_html=True)
+                        def _set_rel_periodo(dt_ini, dt_fim):
+                            st.session_state["rel_global_periodo"] = (max(limite_inferior, dt_ini), dt_fim)
+                        rb1, rb2, rb3, rb4, rb5 = st.columns([0.9, 0.9, 1.0, 1.0, 1.2])
+                        rb1.button("8D", key="btn_rel_8d", use_container_width=True, on_click=_set_rel_periodo, args=(hoje, date_du8), help="Hoje até o 8º Dia Útil")
+                        rb2.button("9D", key="btn_rel_9d", use_container_width=True, on_click=_set_rel_periodo, args=(hoje, date_du9), help="Hoje até o 9º Dia Útil")
+                        rb3.button("10D", key="btn_rel_10d", use_container_width=True, on_click=_set_rel_periodo, args=(hoje, date_du10), help="Hoje até o 10º Dia Útil")
+                        rb4.button("11D", key="btn_rel_11d", use_container_width=True, on_click=_set_rel_periodo, args=(hoje, date_du11), help="Hoje até o 11º Dia Útil")
+                        rb5.button("TODOS", key="btn_rel_todos", use_container_width=True, on_click=_set_rel_periodo, args=(limite_inferior, max_value_picker), help="Todo o período disponível (passado e futuro)")
+                    df_equipe_agg = df.copy()
+                    if isinstance(rel_datas, (tuple, list)) and len(rel_datas) == 2 and col_filtro_data in df_equipe_agg.columns:
+                        dt_ini_eq, dt_fim_eq = rel_datas[0], rel_datas[1]
+                        s_dt_eq_date = pd.to_datetime(df_equipe_agg[col_filtro_data], errors='coerce').dt.date
+                        mask_backlog_eq = df_equipe_agg.get('Is_Aprovada', pd.Series(False, index=df_equipe_agg.index)) | df_equipe_agg.get('Is_Elaboracao', pd.Series(False, index=df_equipe_agg.index))
+                        df_equipe_agg = df_equipe_agg[(s_dt_eq_date <= dt_fim_eq) & ((s_dt_eq_date >= dt_ini_eq) | mask_backlog_eq)]
+                    if rel_resp != "Todos (Visão Global)":
+                        df_equipe_agg = df_equipe_agg[df_equipe_agg['Responsavel'] == rel_resp]
+                    if rel_reg != "Todas (Visão Global)" and col_regiao in df_equipe_agg.columns:
+                        df_equipe_agg = df_equipe_agg[df_equipe_agg[col_regiao].astype(str).str.upper().str.startswith(rel_reg.upper())]
+
+                    def _short_name_rel(name):
+                        if not isinstance(name, str) or not name:
+                            return name
+                        parts = name.strip().split()
+                        if len(parts) >= 2:
+                            first = parts[0].upper()
+                            second = parts[1].upper()
+                            if first == 'GABRIEL':
+                                if 'LEANDRO' in second:
+                                    return "Gabriel Leandro"
+                                elif 'LEONARDO' in second:
+                                    return "Gabriel Leonardo"
+                            return f"{parts[0]} {parts[1][0]}."
+                        return name
+
+                    df_equipe_agg['Responsavel'] = df_equipe_agg['Responsavel'].apply(_short_name_rel)
+                    mask_aprov_rel = (df_equipe_agg['Is_Aprovada'] == True) if 'Is_Aprovada' in df_equipe_agg.columns else pd.Series(True, index=df_equipe_agg.index)
+                    df_equipe_agg['Aprovada_Atrasada'] = mask_aprov_rel & (df_equipe_agg['Status_Prazo'] == 'Atrasada')
+                    df_equipe_agg['Aprovada_Urgencia'] = mask_aprov_rel & (df_equipe_agg['Status_Prazo'] == 'Urgência')
+
+                    df_equipe_agg = df_equipe_agg.groupby('Responsavel').agg(
+                        Total=('Status_Prazo', 'count'),
+                        Em_Elaboracao=('Is_Elaboracao', 'sum'),
+                        Atrasadas=('Aprovada_Atrasada', 'sum'),
+                        Urgencia=('Aprovada_Urgencia', 'sum'),
+                        Alertas=('Status_Prazo', lambda x: (x == 'Alerta de Prazo').sum())
+                    ).reset_index()
+
+                    for col_eq in ['Total', 'Em_Elaboracao', 'Atrasadas', 'Urgencia', 'Alertas']:
+                        df_equipe_agg[col_eq] = pd.to_numeric(df_equipe_agg[col_eq], errors='coerce').fillna(0)
+                    df_equipe_agg['Total Critico'] = df_equipe_agg['Atrasadas'] + df_equipe_agg['Urgencia'] + df_equipe_agg['Alertas']
+                    df_equipe_agg = df_equipe_agg.sort_values('Total', ascending=False)
+
+                    if not df_equipe_agg.empty:
+                        col_e1, col_e2 = st.columns(2)
+                        with col_e1: render_volume_by_responsible(df_equipe_agg)
+                        with col_e2: render_delays_by_responsible(df_equipe_agg)
+
+                    st.markdown("##### Detalhamento por Equipe")
+                    cols_map_rel = {
+                        'Responsavel': 'Responsável',
+                        'Total': 'Total na Tela',
+                        'Em_Elaboracao': 'Em Elaboração',
+                        'Alertas': 'Aprovadas (Com 8 Dias)',
+                        'Atrasadas': 'Aprovadas (< 8 Dias)',
+                        'Urgencia': 'Caixa de Urgência',
+                        'Total Critico': 'Demanda do Dia'
+                    }
+                    cols_order_rel = [
+                        'Responsável',
+                        'Total na Tela',
+                        'Em Elaboração',
+                        'Aprovadas (Com 8 Dias)',
+                        'Aprovadas (< 8 Dias)',
+                        'Caixa de Urgência',
+                        'Demanda do Dia'
+                    ]
+                    df_equipe_display_rel = df_equipe_agg.rename(columns=cols_map_rel)[cols_order_rel]
+                    st.dataframe(df_equipe_display_rel, use_container_width=True, hide_index=True)
+
+                    # --- Gráfico 3: Performance por Técnico ---
+                    st.markdown("---")
+                    col_tit_perf, col_pd_lbl, col_pd_perio, _ = st.columns([2.0, 0.5, 1.4, 3.1], vertical_alignment="center")
+                    with col_tit_perf:
+                        st.subheader("Performance por Técnico")
+                    with col_pd_lbl:
+                        st.markdown("<div style='font-size:0.85rem; font-weight:600; text-align:right;'>Período</div>", unsafe_allow_html=True)
+                    with col_pd_perio:
+                        datas_perf_dem = st.date_input(
+                            "Período",
+                            value=(data_inicio_padrao, hoje),
+                            min_value=limite_inferior,
+                            max_value=hoje,
+                            format="DD/MM/YYYY",
+                            label_visibility="collapsed",
+                            key="perf_dem_periodo"
+                        )
+
                     # Estilo CSS global para garantir alinhamento dos seletores e mover o menu do gráfico (modebar) para o rodapé
                     st.markdown("""
                         <style>
@@ -1475,22 +1511,12 @@ if df is not None:
                         </style>
                     """, unsafe_allow_html=True)
 
-                    # Disposição dos seletores de Responsável e Período alinhados lado a lado
-                    col_resp, col_perio, _ = st.columns([2.2, 1.3, 3.5])
-                    
-                    with col_resp:
-                        resp_d1 = st.selectbox("Selecione o Responsável:", options=todos_usuarios_d1, key="d1_responsavel")
-                        
-                    with col_perio:
-                        datas_d1 = st.date_input(
-                            "Período de Análise:",
-                            value=(data_inicio_padrao, hoje),
-                            min_value=limite_inferior,
-                            max_value=hoje,
-                            key="d1_periodo"
-                        )
-                        
-                    if resp_d1 and len(datas_d1) == 2:
+                    resp_d1 = None if rel_resp == "Todos (Visão Global)" else rel_resp
+                    datas_d1 = datas_perf_dem
+
+                    if not resp_d1:
+                        st.info("Selecione um responsável específico no filtro acima para visualizar a Performance por Técnico.")
+                    elif resp_d1 and len(datas_d1) == 2:
                         d1_inicio, d1_fim = datas_d1
                         df_perf = db_manager.get_performance_d1(resp_d1, data_inicio=d1_inicio.strftime('%Y-%m-%d'), data_fim=d1_fim.strftime('%Y-%m-%d'))
                         
@@ -1675,6 +1701,127 @@ if df is not None:
                                     st.info("Nenhuma solicitação encontrada para este ponto.")
                         else:
                             st.warning(f"Não há dados consolidados para {resp_d1} no período selecionado.")
+
+                        # --- Novo Gráfico: Produtividade Média (CONDIS vs. Retenção) e Dias Parados ---
+                        if not hasattr(db_manager, 'get_resumo_produtividade_retencao_tecnico'):
+                            import importlib
+                            importlib.reload(db_manager)
+
+                        resumo_prod = db_manager.get_resumo_produtividade_retencao_tecnico(
+                            resp_d1,
+                            data_inicio=d1_inicio.strftime('%Y-%m-%d'),
+                            data_fim=d1_fim.strftime('%Y-%m-%d'),
+                            df_perf=df_perf
+                        )
+                        if 'media_novas' not in resumo_prod:
+                            import importlib
+                            importlib.reload(db_manager)
+                            resumo_prod = db_manager.get_resumo_produtividade_retencao_tecnico(
+                                resp_d1,
+                                data_inicio=d1_inicio.strftime('%Y-%m-%d'),
+                                data_fim=d1_fim.strftime('%Y-%m-%d'),
+                                df_perf=df_perf
+                            )
+
+                        st.markdown("##### Produtividade Média")
+                        if not resumo_prod.get('tem_dados_marco_zero') and resumo_prod.get('qtd_atual_retidas_total', 0) == 0:
+                            st.info("Selecione um período com dias úteis a partir de 26/10/2026 para visualizar a comparação de médias CONDIS vs. retenção.")
+                        else:
+                            col_k0, col_k1, col_k2, col_k3 = st.columns(4)
+                            with col_k0:
+                                st.metric(
+                                    "Média Aprovadas / dia útil",
+                                    f"{resumo_prod.get('media_novas', 0.0):.1f}",
+                                    help=f"{resumo_prod.get('total_novas', 0)} aprovadas em {resumo_prod['dias_uteis']} dias úteis (≥ 26/10/2026)"
+                                )
+                            with col_k1:
+                                st.metric(
+                                    "Média Enviadas ao CONDIS / dia útil",
+                                    f"{resumo_prod['media_condis']:.1f}",
+                                    help=f"{resumo_prod['total_condis']} envios em {resumo_prod['dias_uteis']} dias úteis (≥ 26/10/2026)"
+                                )
+                            with col_k2:
+                                estoque_medio_total = resumo_prod['media_em_elaboracao'] + resumo_prod['media_elaboradas']
+                                st.metric(
+                                    "Estoque Médio Retido / dia útil",
+                                    f"{estoque_medio_total:.1f}",
+                                    help=f"Em Elaboração: {resumo_prod['media_em_elaboracao']:.1f}/d.u. | Elaboradas/Em Análise: {resumo_prod['media_elaboradas']:.1f}/d.u."
+                                )
+                            with col_k3:
+                                st.metric(
+                                    "Média de Dias Retidos (Em Elab. + Elab.)",
+                                    f"{resumo_prod['media_dias_uteis_retencao_geral']:.1f} d.u.",
+                                    help=f"{resumo_prod['media_dias_corridos_retencao_geral']:.1f} dias corridos · {resumo_prod['qtd_atual_retidas_total']} solicitações ativas hoje"
+                                )
+
+                            import plotly.graph_objects as go
+                            fig_prod_ret = go.Figure()
+
+                            fig_prod_ret.add_trace(go.Bar(
+                                x=['Aprovadas no dia', 'Enviadas ao CONDIS'],
+                                y=[resumo_prod.get('media_novas', 0.0), resumo_prod['media_condis']],
+                                name='Fluxo Médio: Aprovadas / CONDIS (/dia útil)',
+                                marker_color=['#3b82f6', '#10b981'],
+                                text=[f"{resumo_prod.get('media_novas', 0.0):.1f}", f"{resumo_prod['media_condis']:.1f}"],
+                                textposition='outside',
+                                customdata=[[resumo_prod.get('total_novas', 0)], [resumo_prod['total_condis']]],
+                                hovertemplate=(
+                                    '<b>%{x}</b><br>Média: %{y:.2f} / dia útil<br>'
+                                    f"Total no período: %{{customdata[0]}} ({resumo_prod['dias_uteis']} d.u.)<extra></extra>"
+                                )
+                            ))
+
+                            fig_prod_ret.add_trace(go.Bar(
+                                x=['Em Elaboração', 'Elaboradas / Em Análise'],
+                                y=[resumo_prod['media_em_elaboracao'], resumo_prod['media_elaboradas']],
+                                name='Estoque Médio Retido (/dia útil)',
+                                marker_color=['#eab308', '#f97316'],
+                                text=[f"{resumo_prod['media_em_elaboracao']:.1f}", f"{resumo_prod['media_elaboradas']:.1f}"],
+                                textposition='outside',
+                                customdata=[[resumo_prod['qtd_atual_em_elaboracao']], [resumo_prod['qtd_atual_elaboradas']]],
+                                hovertemplate='<b>%{x}</b><br>Estoque médio: %{y:.2f} / dia útil<br>Ativas hoje: %{customdata[0]}<extra></extra>'
+                            ))
+
+                            max_bar = max([
+                                resumo_prod.get('media_novas', 0.0),
+                                resumo_prod['media_condis'],
+                                resumo_prod['media_em_elaboracao'],
+                                resumo_prod['media_elaboradas'],
+                                1.0
+                            ])
+
+                            fig_prod_ret.update_layout(
+                                barmode='stack',
+                                xaxis=dict(
+                                    type='category',
+                                    categoryorder='array',
+                                    categoryarray=['Aprovadas no dia', 'Enviadas ao CONDIS', 'Em Elaboração', 'Elaboradas / Em Análise']
+                                ),
+                                yaxis=dict(
+                                    title='Média de Manobras / Dia Útil',
+                                    rangemode='tozero',
+                                    range=[0, max_bar * 1.28]
+                                ),
+                                showlegend=False,
+                                margin=dict(l=10, r=10, t=25, b=20),
+                                height=360
+                            )
+
+                            st.plotly_chart(
+                                fig_prod_ret,
+                                use_container_width=True,
+                                key=f"prod_retencao_{resp_d1}",
+                                config={"displaylogo": False}
+                            )
+
+                            st.caption(
+                                f"Médias calculadas sobre {resumo_prod['dias_uteis']} dia(s) útil(eis) a partir de 26/10/2026. "
+                                "A linha vermelha indica o tempo médio atual (em dias úteis) das solicitações paradas em cada estágio hoje."
+                            )
+
+                            if not resumo_prod['detalhes_retencao'].empty:
+                                with st.expander(f"📋 Solicitações Ativas Retidas ({resumo_prod['qtd_atual_retidas_total']})", expanded=False):
+                                    st.dataframe(resumo_prod['detalhes_retencao'], hide_index=True, use_container_width=True)
                         
                     # --- Gráfico 4: Fluxo Diário de Demandas (Novas x Tratadas) ---
                     st.markdown("---")
@@ -1682,27 +1829,9 @@ if df is not None:
                     st.markdown("---")
                     st.subheader("Análise de Demanda")
 
-                    regioes_opcoes = ["Todas (Visão Global)"] + db_manager.get_lista_regioes_eventos()
-                    todos_responsaveis_opcoes = ["Todos (Visão Global)"] + sorted(df_eventos_all['nome_responsavel'].dropna().unique().tolist())
-
-                    hoje_fluxo = date.today()
-                    limite_fluxo = date(2026, 7, 7)
-                    data_inicio_fluxo_padrao = max(limite_fluxo, hoje_fluxo - timedelta(days=15))
-
-                    # 1. Filtros posicionados lado a lado: [FILTRO REGIÃO] [FILTRO RESPONSÁVEL] [PERÍODO DE ANÁLISE]
-                    col_f1, col_f2, col_f3 = st.columns([1.8, 2.2, 1.5])
-                    with col_f1:
-                        regiao_sel = st.selectbox("Selecione a Região:", options=regioes_opcoes, key="fluxo_regiao")
-                    with col_f2:
-                        resp_sel = st.selectbox("Selecione o Responsável:", options=todos_responsaveis_opcoes, key="fluxo_responsavel")
-                    with col_f3:
-                        datas_fluxo = st.date_input(
-                            "Período de Análise:",
-                            value=(data_inicio_fluxo_padrao, hoje_fluxo),
-                            min_value=limite_fluxo,
-                            max_value=hoje_fluxo,
-                            key="fluxo_periodo"
-                        )
+                    regiao_sel = rel_reg
+                    resp_sel = rel_resp
+                    datas_fluxo = datas_perf_dem
 
                     if len(datas_fluxo) == 2:
                         flx_inicio, flx_fim = datas_fluxo
@@ -1726,7 +1855,7 @@ if df is not None:
                             with kpi1:
                                 premium_metric_card("Novas no Período", f"{tot_novas:,}".replace(",", "."), icon_name="people", color="#3b82f6")
                             with kpi2:
-                                premium_metric_card("Tratadas no Período", f"{tot_tratadas:,}".replace(",", "."), icon_name="tick", color="#34d399")
+                                premium_metric_card("Enviadas ao Condis no Período", f"{tot_tratadas:,}".replace(",", "."), icon_name="tick", color="#34d399")
                             with kpi3:
                                 # Card Saldo com Borda Neon utilizando a mesma estrutura padronizada dos demais cards
                                 neon_color = "#ef4444" if saldo > 0 else "#10b981"
@@ -1735,9 +1864,14 @@ if df is not None:
                             
                             # 3. Gráfico de Barras Agrupadas
                             st.markdown("<br>", unsafe_allow_html=True)
-                            df_melted = df_fluxo.melt(
+                            if 'Reprovadas' not in df_fluxo.columns:
+                                df_fluxo['Reprovadas'] = 0
+                            df_melted = df_fluxo.rename(columns={
+                                'Tratadas': 'Enviadas ao Condis',
+                                'Reprovadas': 'Reprovadas/Canceladas'
+                            }).melt(
                                 id_vars=['Data_Exibicao'],
-                                value_vars=['Novas', 'Tratadas'],
+                                value_vars=['Novas', 'Enviadas ao Condis', 'Reprovadas/Canceladas'],
                                 var_name='Tipo',
                                 value_name='Quantidade'
                             )
@@ -1749,7 +1883,11 @@ if df is not None:
                                 color='Tipo',
                                 barmode='group',
                                 text='Quantidade',
-                                color_discrete_map={'Novas': '#3b82f6', 'Tratadas': '#10b981'},
+                                color_discrete_map={
+                                    'Novas': '#3b82f6',
+                                    'Enviadas ao Condis': '#10b981',
+                                    'Reprovadas/Canceladas': '#f97316'
+                                },
                                 title=f"Fluxo de Manobras ({regiao_sel} | {resp_sel})"
                             )
                             fig_fluxo.update_traces(textposition='outside')
@@ -1775,91 +1913,94 @@ if df is not None:
                             )
                             
                             if not df_rank_saldo.empty:
-                                # RANK 1: Rank das Demandas Elevadas (Saldo > 0)
-                                df_rank_piores = df_rank_saldo[df_rank_saldo['Saldo'] > 0].sort_values(by=['Saldo', 'Novas'], ascending=[False, False]).copy()
+                                col_rk1, col_rk2 = st.columns(2)
+                                with col_rk1:
+                                    # RANK 1: Rank das Demandas Elevadas (Saldo > 0)
+                                    df_rank_piores = df_rank_saldo[df_rank_saldo['Saldo'] > 0].sort_values(by=['Saldo', 'Novas'], ascending=[False, False]).copy()
                                 
-                                st.markdown("<br>", unsafe_allow_html=True)
-                                st.markdown("### Rank das Demandas Elevadas")
+                                    st.markdown("<br>", unsafe_allow_html=True)
+                                    st.markdown("#### Rank das Demandas Elevadas")
                                 
-                                if not df_rank_piores.empty:
-                                    df_rank_piores['Texto_Barra'] = df_rank_piores['Saldo'].apply(lambda x: f"+{x}")
-                                    fig_rank_p = px.bar(
-                                        df_rank_piores,
-                                        x='Regiao',
-                                        y='Saldo',
-                                        text='Texto_Barra',
-                                        color='Saldo',
-                                        color_continuous_scale=['#f59e0b', '#ef4444'],
-                                        title=f"Rank das Demandas Elevadas ({flx_inicio.strftime('%d/%m/%Y')} a {flx_fim.strftime('%d/%m/%Y')})"
-                                    )
-                                    fig_rank_p.update_traces(textposition='outside')
+                                    if not df_rank_piores.empty:
+                                        df_rank_piores['Texto_Barra'] = df_rank_piores['Saldo'].apply(lambda x: f"+{x}")
+                                        fig_rank_p = px.bar(
+                                            df_rank_piores,
+                                            x='Regiao',
+                                            y='Saldo',
+                                            text='Texto_Barra',
+                                            color='Saldo',
+                                            color_continuous_scale=['#f59e0b', '#ef4444'],
+                                            title=f"Rank das Demandas Elevadas ({flx_inicio.strftime('%d/%m/%Y')} a {flx_fim.strftime('%d/%m/%Y')})"
+                                        )
+                                        fig_rank_p.update_traces(textposition='outside')
                                     
-                                    # Ajusta a largura das barras se houver poucas categorias (1 ou 2)
-                                    n_p = len(df_rank_piores)
-                                    if n_p == 1:
-                                        fig_rank_p.update_traces(width=0.20)
-                                    elif n_p == 2:
-                                        fig_rank_p.update_traces(width=0.35)
-                                    elif n_p == 3:
-                                        fig_rank_p.update_traces(width=0.45)
+                                        # Ajusta a largura das barras se houver poucas categorias (1 ou 2)
+                                        n_p = len(df_rank_piores)
+                                        if n_p == 1:
+                                            fig_rank_p.update_traces(width=0.20)
+                                        elif n_p == 2:
+                                            fig_rank_p.update_traces(width=0.35)
+                                        elif n_p == 3:
+                                            fig_rank_p.update_traces(width=0.45)
                                         
-                                    fig_rank_p.update_layout(
-                                        xaxis_title="Região",
-                                        yaxis_title="Saldo de Manobras (Novas - Tratadas)",
-                                        yaxis_tickformat="d",
-                                        showlegend=False,
-                                        coloraxis_showscale=False,
-                                        margin=dict(l=10, r=10, t=40, b=10),
-                                        paper_bgcolor="rgba(0,0,0,0)",
-                                        plot_bgcolor="rgba(0,0,0,0)"
-                                    )
-                                    fig_rank_p.update_xaxes(type='category')
-                                    st.plotly_chart(fig_rank_p, use_container_width=True)
-                                else:
-                                    st.info("Nenhuma região com demandas elevadas (saldo positivo) no período selecionado.")
+                                        fig_rank_p.update_layout(
+                                            xaxis_title="Região",
+                                            yaxis_title="Saldo de Manobras (Novas - Enviadas ao Condis)",
+                                            yaxis_tickformat="d",
+                                            showlegend=False,
+                                            coloraxis_showscale=False,
+                                            margin=dict(l=10, r=10, t=40, b=10),
+                                            paper_bgcolor="rgba(0,0,0,0)",
+                                            plot_bgcolor="rgba(0,0,0,0)"
+                                        )
+                                        fig_rank_p.update_xaxes(type='category')
+                                        st.plotly_chart(fig_rank_p, use_container_width=True)
+                                    else:
+                                        st.info("Nenhuma região com demandas elevadas (saldo positivo) no período selecionado.")
 
-                                # RANK 2: Rank das Demandas Controladas (Saldo <= 0)
-                                df_rank_melhores = df_rank_saldo[df_rank_saldo['Saldo'] <= 0].sort_values(by=['Saldo', 'Novas'], ascending=[True, True]).copy()
+                                with col_rk2:
+                                    # RANK 2: Rank das Demandas Controladas (Saldo <= 0)
+                                    df_rank_melhores = df_rank_saldo[df_rank_saldo['Saldo'] <= 0].sort_values(by=['Saldo', 'Novas'], ascending=[True, True]).copy()
                                 
-                                st.markdown("<br>", unsafe_allow_html=True)
-                                st.markdown("#### Rank das Demandas Controladas")
+                                    st.markdown("<br>", unsafe_allow_html=True)
+                                    st.markdown("#### Rank das Demandas Controladas")
                                 
-                                if not df_rank_melhores.empty:
-                                    df_rank_melhores['Texto_Barra'] = df_rank_melhores['Saldo'].astype(str)
-                                    fig_rank_m = px.bar(
-                                        df_rank_melhores,
-                                        x='Regiao',
-                                        y='Saldo',
-                                        text='Texto_Barra',
-                                        color='Saldo',
-                                        color_continuous_scale=['#10b981', '#38bdf8', '#94a3b8'],
-                                        title=f"Rank das Demandas Controladas ({flx_inicio.strftime('%d/%m/%Y')} a {flx_fim.strftime('%d/%m/%Y')})"
-                                    )
-                                    fig_rank_m.update_traces(textposition='outside')
+                                    if not df_rank_melhores.empty:
+                                        df_rank_melhores['Texto_Barra'] = df_rank_melhores['Saldo'].astype(str)
+                                        fig_rank_m = px.bar(
+                                            df_rank_melhores,
+                                            x='Regiao',
+                                            y='Saldo',
+                                            text='Texto_Barra',
+                                            color='Saldo',
+                                            color_continuous_scale=['#10b981', '#38bdf8', '#94a3b8'],
+                                            title=f"Rank das Demandas Controladas ({flx_inicio.strftime('%d/%m/%Y')} a {flx_fim.strftime('%d/%m/%Y')})"
+                                        )
+                                        fig_rank_m.update_traces(textposition='outside')
                                     
-                                    # Ajusta a largura das barras se houver poucas categorias (1 ou 2)
-                                    n_m = len(df_rank_melhores)
-                                    if n_m == 1:
-                                        fig_rank_m.update_traces(width=0.20)
-                                    elif n_m == 2:
-                                        fig_rank_m.update_traces(width=0.35)
-                                    elif n_m == 3:
-                                        fig_rank_m.update_traces(width=0.45)
+                                        # Ajusta a largura das barras se houver poucas categorias (1 ou 2)
+                                        n_m = len(df_rank_melhores)
+                                        if n_m == 1:
+                                            fig_rank_m.update_traces(width=0.20)
+                                        elif n_m == 2:
+                                            fig_rank_m.update_traces(width=0.35)
+                                        elif n_m == 3:
+                                            fig_rank_m.update_traces(width=0.45)
 
-                                    fig_rank_m.update_layout(
-                                        xaxis_title="Região",
-                                        yaxis_title="Saldo de Manobras (Novas - Tratadas)",
-                                        yaxis_tickformat="d",
-                                        showlegend=False,
-                                        coloraxis_showscale=False,
-                                        margin=dict(l=10, r=10, t=40, b=10),
-                                        paper_bgcolor="rgba(0,0,0,0)",
-                                        plot_bgcolor="rgba(0,0,0,0)"
-                                    )
-                                    fig_rank_m.update_xaxes(type='category')
-                                    st.plotly_chart(fig_rank_m, use_container_width=True)
-                                else:
-                                    st.info("Nenhuma região com demandas controladas (saldo neutro ou negativo) no período selecionado.")
+                                        fig_rank_m.update_layout(
+                                            xaxis_title="Região",
+                                            yaxis_title="Saldo de Manobras (Novas - Enviadas ao Condis)",
+                                            yaxis_tickformat="d",
+                                            showlegend=False,
+                                            coloraxis_showscale=False,
+                                            margin=dict(l=10, r=10, t=40, b=10),
+                                            paper_bgcolor="rgba(0,0,0,0)",
+                                            plot_bgcolor="rgba(0,0,0,0)"
+                                        )
+                                        fig_rank_m.update_xaxes(type='category')
+                                        st.plotly_chart(fig_rank_m, use_container_width=True)
+                                    else:
+                                        st.info("Nenhuma região com demandas controladas (saldo neutro ou negativo) no período selecionado.")
                             else:
                                 st.info("Nenhum dado de saldo por região para os filtros selecionados.")
                         else:
@@ -1880,7 +2021,7 @@ if df is not None:
                             regioes_trans = ["Todas (Visão Global)"] + sorted(df_trans['sigla_regiao'].unique().tolist())
                             reg_handover_sel = st.selectbox("Selecione a Região:", options=regioes_trans, key="handover_regiao")
                             
-                            todos_resp = sorted(pd.concat([df_trans['nome_anterior'], df_trans['nome_novo']]).dropna().unique().tolist())
+                            todos_resp = sorted([u for u in pd.concat([df_trans['nome_anterior'], df_trans['nome_novo']]).dropna().unique().tolist() if u != 'Não Atribuído'])
                             responsaveis_trans = ["Todos"] + todos_resp
                             resp_handover_sel = st.selectbox("Selecione o Responsável:", options=responsaveis_trans, key="handover_resp")
                             

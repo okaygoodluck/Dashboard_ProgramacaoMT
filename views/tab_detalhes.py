@@ -5,7 +5,7 @@ import subprocess
 import json
 import db_manager
 
-def render_tab_detalhes(df_filtered, col_situacao):
+def render_tab_detalhes(df_filtered, col_situacao, period_presets=None):
     """Renderiza a aba de dados detalhados com filtros, sincronização DECP e tabelas customizadas."""
     # Normalização preventiva de colunas (caso ainda existam sufixos _x/_y)
     for base_c in ['CHI', 'Peso', 'Clientes', 'OBRA GD']:
@@ -97,7 +97,7 @@ def render_tab_detalhes(df_filtered, col_situacao):
 
     df_detalhe_view = df_filtered.copy()
 
-    col_f1, col_f2, col_f3 = st.columns([1.5, 2.5, 3.0])
+    col_f1, col_f2, col_f_per, col_f3 = st.columns([1.3, 2.0, 2.2, 2.2])
     
     with col_f1:
         opcoes_sit = ['Aprovada', 'Em Elaboração']
@@ -116,6 +116,16 @@ def render_tab_detalhes(df_filtered, col_situacao):
             default=opcoes_prazo,
             key="filtro_detalhes_prazo"
         )
+
+    with col_f_per:
+        st.markdown("<div style='font-size:0.875rem; font-weight:400; margin-bottom:4px;'>Período</div>", unsafe_allow_html=True)
+        if period_presets:
+            p_cols = st.columns([0.9, 0.9, 1.0, 1.0, 1.2])
+            for idx_p, label_p in enumerate(["8D", "9D", "10D", "11D", "TODOS"]):
+                if label_p in period_presets:
+                    if p_cols[idx_p].button(label_p, key=f"btn_det_per_{label_p}", use_container_width=True):
+                        st.session_state["v_filter_date"] = period_presets[label_p]
+                        st.rerun()
         
     with col_f3:
         termo_busca = st.text_input("🔍 Buscar na tabela (digite qualquer informação):", "", key="busca_detalhes_txt")

@@ -5,6 +5,7 @@ import numpy as np
 import os
 import sys
 import re
+from typing import Any
 
 try:
     import streamlit as st
@@ -84,7 +85,7 @@ DB_DATA_NAME = "ccp_data.db"  # Volátil (Dados da Demanda)
 LOCAL_DB_NAME = os.environ.get("CCP_LOCAL_DB_PATH", "demanda.db")  # Temporário Local para o Extrator
 
 # Matrículas de emissores de avisos (assumem apenas para emitir aviso, crédito permanece com quem iniciou)
-MATRICULAS_AVISO = {'e263445', 'e204855'}
+MATRICULAS_AVISO = {'e263445', 'e204855', 'c060069'}
 
 def normalizar_matricula(mat) -> str:
     """
@@ -2932,6 +2933,360 @@ def get_performance_d1(nome_responsavel, data_inicio=None, data_fim=None):
             except Exception:
                 pass
 
+
+def _calcular_dias_uteis_decorridos(dt_inicio, dt_ref) -> int:
+    """Calcula dias úteis decorridos entre dt_inicio e dt_ref usando FERIADOS_BASE."""
+    if dt_inicio is None or dt_ref is None:
+        return 0
+    try:
+        ts_ini = pd.to_datetime(dt_inicio, errors='coerce')
+        ts_ref = pd.to_datetime(dt_ref, errors='coerce')
+        if pd.isna(ts_ini) or pd.isna(ts_ref):
+            return 0
+        d_ini = ts_ini.date()
+        d_ref = ts_ref.date()
+        if d_ini >= d_ref:
+            return 0
+        try:
+            import numpy as np
+            feriados_np = np.array(FERIADOS_BASE, dtype='datetime64[D]')
+            return max(0, int(np.busday_count(d_ini, d_ref, weekmask='1111100', holidays=feriados_np)))
+        except Exception:
+            feriados_set = set(FERIADOS_BASE)
+            dias = 0
+            curr = d_ini
+            while curr < d_ref:
+                if curr.weekday() < 5 and curr.strftime('%Y-%m-%d') not in feriados_set:
+                    dias += 1
+                curr += datetime.timedelta(days=1)
+            return dias
+    except Exception:
+        return 0
+
+
+def get_resumo_produtividade_retencao_tecnico(
+    nome_responsavel,
+    data_inicio=None,
+    data_fim=None,
+    df_perf=None,
+    data_ref_hoje=None
+) -> dict:
+    """
+    Retorna resumo por técnico com:
+    - Médias por dia útil (>= 2026-10-26): Enviadas ao CONDIS vs. estoque médio em Em Elaboração e Elaboradas/Em Análise.
+    - Retenção ativa (aging atual em dias úteis e corridos) das solicitações paradas hoje em Em Elaboração e Elaboradas/Em Análise.
+    """
+    cols_detalhes = [
+        'Solicitação', 'Região', 'Estágio', 'Situação',
+        'Desde', 'Dias Úteis Parado', 'Dias Corridos Parado'
+    ]
+    resultado_vazio: dict[str, Any] = {
+        'tem_dados_marco_zero': False,
+        'dias_uteis': 0,
+        'total_novas': 0,
+        'media_novas': 0.0,
+        'total_condis': 0,
+        'media_condis': 0.0,
+        'media_em_elaboracao': 0.0,
+        'media_elaboradas': 0.0,
+        'qtd_atual_em_elaboracao': 0,
+        'media_dias_uteis_em_elaboracao': 0.0,
+        'media_dias_corridos_em_elaboracao': 0.0,
+        'qtd_atual_elaboradas': 0,
+        'media_dias_uteis_elaboradas': 0.0,
+        'media_dias_corridos_elaboradas': 0.0,
+        'qtd_atual_retidas_total': 0,
+        'media_dias_uteis_retencao_geral': 0.0,
+        'media_dias_corridos_retencao_geral': 0.0,
+        'razao_retencao_condis': None,
+        'detalhes_retencao': pd.DataFrame(columns=cols_detalhes),
+    }
+
+    if not nome_responsavel:
+        return resultado_vazio
+
+    if data_ref_hoje is not None:
+        agora_ts = pd.to_datetime(data_ref_hoje, errors='coerce')
+        agora = agora_ts.to_pydatetime().replace(tzinfo=None) if pd.notna(agora_ts) else get_agora_br().replace(tzinfo=None)
+    else:
+        agora = get_agora_br().replace(tzinfo=None)
+
+    conn_app = None
+    conn_data = None
+    try:
+        conn_app = get_connection_config(read_only=True)
+        cursor = conn_app.cursor()
+        cursor.execute(
+            "SELECT matricula FROM usuarios WHERE nome = ? OR lower(matricula) = lower(?)",
+            (str(nome_responsavel).strip(), str(nome_responsavel).strip())
+        )
+        res_user = cursor.fetchone()
+        if not res_user or not res_user[0]:
+            return resultado_vazio
+
+        mat_target_norm = normalizar_matricula(str(res_user[0])).lower()
+
+        # --- Cálculo A: Médias por Dia Útil (>= 2026-10-26) ---
+        df_base = df_perf.copy() if df_perf is not None else get_performance_d1(
+            nome_responsavel, data_inicio=data_inicio, data_fim=data_fim
+        )
+
+        if df_base is not None and not df_base.empty and 'Data' in df_base.columns:
+            df_mz = df_base[df_base['Data'].astype(str) >= '2026-10-26'].copy()
+            if not df_mz.empty:
+                try:
+                    import numpy as np
+                    feriados_np = np.array(FERIADOS_BASE, dtype='datetime64[D]')
+                    datas_np = np.array(df_mz['Data'].astype(str).str[:10].tolist(), dtype='datetime64[D]')
+                    mask_du = np.is_busday(datas_np, weekmask='1111100', holidays=feriados_np)
+                    df_du = df_mz[mask_du].copy()
+                except Exception:
+                    feriados_set = set(FERIADOS_BASE)
+                    dt_series = pd.to_datetime(df_mz['Data'], errors='coerce')
+                    mask_du = dt_series.notna() & (dt_series.dt.weekday < 5) & (~df_mz['Data'].astype(str).str[:10].isin(feriados_set))
+                    df_du = df_mz[mask_du].copy()
+
+                if not df_du.empty:
+                    resultado_vazio['tem_dados_marco_zero'] = True
+                    resultado_vazio['dias_uteis'] = len(df_du)
+
+                    novas_s = pd.to_numeric(df_du['Novas'], errors='coerce').fillna(0) if 'Novas' in df_du.columns else pd.Series(0, index=df_du.index)
+                    condis_s = pd.to_numeric(df_du.get('Enviadas_Condis', 0), errors='coerce').fillna(0)
+                    pend_ant_s = pd.to_numeric(df_du.get('Pendentes_Dias_Anteriores', 0), errors='coerce').fillna(0)
+                    pend_dia_s = pd.to_numeric(df_du.get('Pendentes_Iniciadas_Dia', 0), errors='coerce').fillna(0)
+                    elab_mais2_s = pd.to_numeric(df_du.get('Elaboradas_Mais_2_Dias', 0), errors='coerce').fillna(0)
+                    elab_hj_s = pd.to_numeric(df_du.get('Elaboradas_Hoje_Ontem', 0), errors='coerce').fillna(0)
+
+                    em_elab_s = pend_ant_s + pend_dia_s
+                    elab_s = elab_mais2_s + elab_hj_s
+
+                    resultado_vazio['total_novas'] = int(novas_s.sum())
+                    resultado_vazio['media_novas'] = round(float(novas_s.mean()), 2)
+                    resultado_vazio['total_condis'] = int(condis_s.sum())
+                    resultado_vazio['media_condis'] = round(float(condis_s.mean()), 2)
+                    resultado_vazio['media_em_elaboracao'] = round(float(em_elab_s.mean()), 2)
+                    resultado_vazio['media_elaboradas'] = round(float(elab_s.mean()), 2)
+
+                    if resultado_vazio['media_condis'] > 0:
+                        ret_total_media = resultado_vazio['media_em_elaboracao'] + resultado_vazio['media_elaboradas']
+                        resultado_vazio['razao_retencao_condis'] = round(ret_total_media / resultado_vazio['media_condis'], 2)
+
+        # --- Mapas auxiliares de atribuição e timestamps ---
+        travadas_map = {}
+        try:
+            df_trav = pd.read_sql("SELECT solicitacao, matricula, data_trava FROM solicitacoes_travadas", conn_app)
+            for _, r in df_trav.iterrows():
+                s_norm = str(r['solicitacao']).strip().lstrip('0')
+                if s_norm:
+                    travadas_map[s_norm] = (normalizar_matricula(str(r['matricula'])).lower(), r['data_trava'])
+        except Exception:
+            pass
+
+        regioes_map = {}
+        try:
+            df_reg = pd.read_sql("SELECT sigla_regiao, matricula_responsavel FROM regioes_responsaveis", conn_app)
+            for _, r in df_reg.iterrows():
+                sigla = str(r['sigla_regiao']).strip()[:2].upper()
+                if sigla and pd.notna(r['matricula_responsavel']):
+                    regioes_map[sigla] = normalizar_matricula(str(r['matricula_responsavel'])).lower()
+        except Exception:
+            pass
+
+        iniciadas_map = {}
+        try:
+            df_ini = pd.read_sql("""
+                SELECT solicitacao, MAX(data_evento) as dt_iniciada, MAX(regiao) as regiao
+                FROM eventos_diarios
+                WHERE tipo_evento = 'INICIADA'
+                GROUP BY solicitacao
+            """, conn_app)
+            for _, r in df_ini.iterrows():
+                s_norm = str(r['solicitacao']).strip().lstrip('0')
+                if s_norm:
+                    iniciadas_map[s_norm] = (r['dt_iniciada'], r['regiao'])
+        except Exception:
+            pass
+
+        detalhes_rows = []
+        du_em_elab = []
+        dc_em_elab = []
+        du_elab = []
+        dc_elab = []
+
+        # --- Cálculo B: Retenção Ativa em Em Elaboração ---
+        df_dem = None
+        try:
+            conn_data = get_connection_read()
+            df_dem = pd.read_sql("SELECT * FROM demanda_atual", conn_data)
+        except Exception:
+            df_dem = None
+
+        avisos_lower = {m.lower() for m in MATRICULAS_AVISO}
+        vistas_em_elab = set()
+
+        if df_dem is not None:
+            if not df_dem.empty:
+                c_sol = next((c for c in df_dem.columns if 'solicita' in c.lower() and 'vinc' not in c.lower()), None)
+                c_sit = next((c for c in df_dem.columns if 'situa' in c.lower()), None)
+                c_resp = next((c for c in df_dem.columns if 'resp' in c.lower() and 'manobra' in c.lower()), None)
+                c_reg = 'Ref_Regiao' if 'Ref_Regiao' in df_dem.columns else next((c for c in df_dem.columns if 'regi' in c.lower()), None)
+
+                if c_sol and c_sit:
+                    for _, row in df_dem.iterrows():
+                        sit_val = str(row.get(c_sit, '') or '').strip()
+                        if 'ELABORA' not in sit_val.upper():
+                            continue
+
+                        sol_norm = str(row.get(c_sol, '') or '').strip().lstrip('0')
+                        if not sol_norm or sol_norm in vistas_em_elab:
+                            continue
+
+                        sigla = str(row.get(c_reg, '') or '').strip()[:2].upper() if c_reg else ''
+
+                        resp_attr = None
+                        if c_resp and pd.notna(row.get(c_resp)):
+                            v_raw = str(row.get(c_resp)).strip()
+                            v_norm = normalizar_matricula(v_raw).lower()
+                            if v_norm and v_norm != '-' and len(v_norm) >= 4 and not v_raw.upper().startswith('NÃO') and v_norm not in avisos_lower:
+                                resp_attr = v_norm
+
+                        if not resp_attr and sol_norm in travadas_map:
+                            t_mat, _ = travadas_map[sol_norm]
+                            if t_mat and t_mat not in avisos_lower:
+                                resp_attr = t_mat
+
+                        if not resp_attr and sigla in regioes_map:
+                            resp_attr = regioes_map[sigla]
+
+                        if resp_attr != mat_target_norm:
+                            continue
+
+                        vistas_em_elab.add(sol_norm)
+                        dt_ini_ev, reg_ev = iniciadas_map.get(sol_norm, (None, None))
+                        _, dt_trava = travadas_map.get(sol_norm, (None, None))
+                        dt_ref_raw = dt_ini_ev if pd.notna(dt_ini_ev) and dt_ini_ev else dt_trava
+
+                        dt_ts = pd.to_datetime(dt_ref_raw, errors='coerce')
+                        dt_item = dt_ts.to_pydatetime().replace(tzinfo=None) if pd.notna(dt_ts) else agora
+                        dias_u = _calcular_dias_uteis_decorridos(dt_item, agora)
+                        dias_c = round(max(0.0, (agora - dt_item).total_seconds() / 86400.0), 1)
+
+                        du_em_elab.append(dias_u)
+                        dc_em_elab.append(dias_c)
+                        detalhes_rows.append({
+                            'Solicitação': sol_norm,
+                            'Região': sigla or (str(reg_ev).strip()[:2].upper() if reg_ev else '-'),
+                            'Estágio': 'Em Elaboração',
+                            'Situação': sit_val.upper(),
+                            'Desde': dt_item.strftime('%d/%m/%Y %H:%M') if pd.notna(dt_ts) else '-',
+                            'Dias Úteis Parado': dias_u,
+                            'Dias Corridos Parado': dias_c,
+                        })
+        else:
+            for sol_norm, (t_mat, dt_trava) in travadas_map.items():
+                if t_mat != mat_target_norm or sol_norm in vistas_em_elab:
+                    continue
+                vistas_em_elab.add(sol_norm)
+                dt_ini_ev, reg_ev = iniciadas_map.get(sol_norm, (None, None))
+                dt_ref_raw = dt_ini_ev if pd.notna(dt_ini_ev) and dt_ini_ev else dt_trava
+
+                dt_ts = pd.to_datetime(dt_ref_raw, errors='coerce')
+                dt_item = dt_ts.to_pydatetime().replace(tzinfo=None) if pd.notna(dt_ts) else agora
+                dias_u = _calcular_dias_uteis_decorridos(dt_item, agora)
+                dias_c = round(max(0.0, (agora - dt_item).total_seconds() / 86400.0), 1)
+
+                du_em_elab.append(dias_u)
+                dc_em_elab.append(dias_c)
+                detalhes_rows.append({
+                    'Solicitação': sol_norm,
+                    'Região': str(reg_ev).strip()[:2].upper() if reg_ev else '-',
+                    'Estágio': 'Em Elaboração',
+                    'Situação': 'EM ELABORAÇÃO',
+                    'Desde': dt_item.strftime('%d/%m/%Y %H:%M') if pd.notna(dt_ts) else '-',
+                    'Dias Úteis Parado': dias_u,
+                    'Dias Corridos Parado': dias_c,
+                })
+
+        # --- Cálculo C: Retenção Ativa em Elaboradas / Em Análise ---
+        vistas_elab = set()
+        try:
+            df_fc = pd.read_sql("""
+                SELECT solicitacao, sigla_regiao, matricula_responsavel, data_saida, status_apurado, manobra
+                FROM fila_conciliacao
+                WHERE UPPER(COALESCE(status_apurado, '')) IN (
+                    'ELABORADA', 'EM ANÁLISE', 'EM ANALISE',
+                    'EM ALTERAÇÃO', 'EM ALTERACAO', 'AGRUPAMENTO PENDENTE'
+                )
+            """, conn_app)
+            for _, row in df_fc.iterrows():
+                mat_fc = normalizar_matricula(str(row.get('matricula_responsavel') or '')).lower()
+                if mat_fc != mat_target_norm:
+                    continue
+                sol_norm = str(row.get('solicitacao') or '').strip().lstrip('0')
+                if not sol_norm or sol_norm in vistas_elab:
+                    continue
+                vistas_elab.add(sol_norm)
+
+                dt_ts = pd.to_datetime(row.get('data_saida'), errors='coerce')
+                dt_item = dt_ts.to_pydatetime().replace(tzinfo=None) if pd.notna(dt_ts) else agora
+                dias_u = _calcular_dias_uteis_decorridos(dt_item, agora)
+                dias_c = round(max(0.0, (agora - dt_item).total_seconds() / 86400.0), 1)
+
+                du_elab.append(dias_u)
+                dc_elab.append(dias_c)
+                sigla_fc = str(row.get('sigla_regiao') or '').strip()[:2].upper()
+                sit_fc = str(row.get('status_apurado') or 'ELABORADA').strip().upper()
+                detalhes_rows.append({
+                    'Solicitação': sol_norm,
+                    'Região': sigla_fc or '-',
+                    'Estágio': 'Elaboradas / Em Análise',
+                    'Situação': sit_fc,
+                    'Desde': dt_item.strftime('%d/%m/%Y %H:%M') if pd.notna(dt_ts) else '-',
+                    'Dias Úteis Parado': dias_u,
+                    'Dias Corridos Parado': dias_c,
+                })
+        except Exception:
+            pass
+
+        resultado_vazio['qtd_atual_em_elaboracao'] = len(du_em_elab)
+        if du_em_elab:
+            resultado_vazio['media_dias_uteis_em_elaboracao'] = round(sum(du_em_elab) / len(du_em_elab), 1)
+            resultado_vazio['media_dias_corridos_em_elaboracao'] = round(sum(dc_em_elab) / len(dc_em_elab), 1)
+
+        resultado_vazio['qtd_atual_elaboradas'] = len(du_elab)
+        if du_elab:
+            resultado_vazio['media_dias_uteis_elaboradas'] = round(sum(du_elab) / len(du_elab), 1)
+            resultado_vazio['media_dias_corridos_elaboradas'] = round(sum(dc_elab) / len(dc_elab), 1)
+
+        du_total = du_em_elab + du_elab
+        dc_total = dc_em_elab + dc_elab
+        resultado_vazio['qtd_atual_retidas_total'] = len(du_total)
+        if du_total:
+            resultado_vazio['media_dias_uteis_retencao_geral'] = round(sum(du_total) / len(du_total), 1)
+            resultado_vazio['media_dias_corridos_retencao_geral'] = round(sum(dc_total) / len(dc_total), 1)
+
+        if detalhes_rows:
+            df_det = pd.DataFrame(detalhes_rows, columns=cols_detalhes)
+            resultado_vazio['detalhes_retencao'] = df_det.sort_values(
+                by=['Dias Úteis Parado', 'Dias Corridos Parado'], ascending=[False, False]
+            ).reset_index(drop=True)
+
+        return resultado_vazio
+    except Exception as e:
+        print(f"Erro em get_resumo_produtividade_retencao_tecnico: {e}")
+        return resultado_vazio
+    finally:
+        if conn_app is not None:
+            try:
+                conn_app.close()
+            except Exception:
+                pass
+        if conn_data is not None:
+            try:
+                conn_data.close()
+            except Exception:
+                pass
+
 def get_lista_regioes_eventos():
     """Retorna lista ordenada de todas as regiões presentes em eventos_diarios e demanda_atual."""
     conn_app = get_connection_config()
@@ -2978,13 +3333,17 @@ def get_fluxo_diario_novas_tratadas(data_inicio=None, data_fim=None, regiao=None
     try:
         query = """
             SELECT 
-                date(e.data_evento) as data,
-                e.tipo_evento,
-                COUNT(*) as qtd
+                date(e.data_evento) as Data,
+                SUM(CASE WHEN e.tipo_evento = 'NOVA' THEN 1 ELSE 0 END) as Novas,
+                SUM(CASE WHEN e.tipo_evento = 'TRATADA' AND UPPER(e.status_detalhado) IN ('ENVIADA PARA O CONDIS', 'ENVIANDO PARA CONDIS') THEN 1 ELSE 0 END) as Tratadas,
+                SUM(CASE WHEN e.tipo_evento = 'TRATADA' AND UPPER(e.status_detalhado) IN ('REPROVADA', 'CANCELADA') THEN 1 ELSE 0 END) as Reprovadas
             FROM eventos_diarios e
             LEFT JOIN usuarios u ON e.matricula_responsavel = u.matricula
             WHERE date(e.data_evento) BETWEEN ? AND ?
-            AND e.tipo_evento IN ('NOVA', 'TRATADA')
+            AND (
+                e.tipo_evento = 'NOVA'
+                OR (e.tipo_evento = 'TRATADA' AND UPPER(e.status_detalhado) IN ('ENVIADA PARA O CONDIS', 'ENVIANDO PARA CONDIS', 'REPROVADA', 'CANCELADA'))
+            )
         """
         params = [data_inicio, data_fim]
         
@@ -2999,27 +3358,22 @@ def get_fluxo_diario_novas_tratadas(data_inicio=None, data_fim=None, regiao=None
             query += " AND UPPER(u.nome) = ?"
             params.append(resp_clean)
             
-        query += " GROUP BY date(e.data_evento), e.tipo_evento"
+        query += " GROUP BY date(e.data_evento) ORDER BY Data"
         
-        df_ev = pd.read_sql(query, conn_app, params=params)
+        df_pivot = pd.read_sql(query, conn_app, params=params)
         
-        if df_ev.empty:
-            return pd.DataFrame(columns=['Data', 'Novas', 'Tratadas'])
+        if df_pivot.empty:
+            return pd.DataFrame(columns=['Data', 'Novas', 'Tratadas', 'Reprovadas'])
             
-        df_pivot = df_ev.pivot(index='data', columns='tipo_evento', values='qtd').fillna(0).reset_index()
-        for col in ['NOVA', 'TRATADA']:
+        for col in ['Novas', 'Tratadas', 'Reprovadas']:
             if col not in df_pivot.columns:
                 df_pivot[col] = 0
-                
-        df_pivot = df_pivot.rename(columns={'data': 'Data', 'NOVA': 'Novas', 'TRATADA': 'Tratadas'})
-        df_pivot['Novas'] = df_pivot['Novas'].astype(int)
-        df_pivot['Tratadas'] = df_pivot['Tratadas'].astype(int)
-        df_pivot = df_pivot.sort_values('Data')
+            df_pivot[col] = df_pivot[col].fillna(0).astype(int)
         
         return df_pivot
     except Exception as e:
         print(f"Erro em get_fluxo_diario_novas_tratadas: {e}")
-        return pd.DataFrame(columns=['Data', 'Novas', 'Tratadas'])
+        return pd.DataFrame(columns=['Data', 'Novas', 'Tratadas', 'Reprovadas'])
     finally:
         if 'conn_app' in locals() and conn_app:
             try: conn_app.close()
@@ -3045,8 +3399,8 @@ def get_rank_saldo_regioes(data_inicio=None, data_fim=None, responsavel=None):
             SELECT 
                 UPPER(TRIM(e.regiao)) as Regiao,
                 SUM(CASE WHEN e.tipo_evento = 'NOVA' THEN 1 ELSE 0 END) as Novas,
-                SUM(CASE WHEN e.tipo_evento = 'TRATADA' THEN 1 ELSE 0 END) as Tratadas,
-                (SUM(CASE WHEN e.tipo_evento = 'NOVA' THEN 1 ELSE 0 END) - SUM(CASE WHEN e.tipo_evento = 'TRATADA' THEN 1 ELSE 0 END)) as Saldo
+                SUM(CASE WHEN (e.tipo_evento = 'TRATADA' AND UPPER(e.status_detalhado) IN ('ENVIADA PARA O CONDIS', 'ENVIANDO PARA CONDIS')) THEN 1 ELSE 0 END) as Tratadas,
+                (SUM(CASE WHEN e.tipo_evento = 'NOVA' THEN 1 ELSE 0 END) - SUM(CASE WHEN (e.tipo_evento = 'TRATADA' AND UPPER(e.status_detalhado) IN ('ENVIADA PARA O CONDIS', 'ENVIANDO PARA CONDIS')) THEN 1 ELSE 0 END)) as Saldo
             FROM eventos_diarios e
             LEFT JOIN usuarios u ON e.matricula_responsavel = u.matricula
             WHERE date(e.data_evento) BETWEEN ? AND ?

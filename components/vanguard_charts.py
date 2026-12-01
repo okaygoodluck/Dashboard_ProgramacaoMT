@@ -11,8 +11,7 @@ def render_volume_by_responsible(df_agg):
         )
     ).encode(
         x=alt.X('Responsavel', sort='-y', axis=alt.Axis(labelLimit=200, title=None, labelAngle=-45)),
-        y=alt.Y('Total', title='Volume', axis=alt.Axis(format='d')),
-        tooltip=['Responsavel', 'Total', 'Total Critico']
+        y=alt.Y('Total', title='Volume', axis=alt.Axis(format='d'))
     ).properties(height=300, background='transparent').configure_view(strokeOpacity=0)
     st.altair_chart(chart, use_container_width=True)
 
@@ -25,8 +24,7 @@ def render_delays_by_responsible(df_agg):
         color='#ff4b4b', cornerRadiusTopLeft=5, cornerRadiusTopRight=5
     ).encode(
         x=alt.X('Responsavel', sort='-y', axis=alt.Axis(labelLimit=200, title=None, labelAngle=-45)),
-        y=alt.Y('Atrasadas', title='Qtd Atrasos', axis=alt.Axis(format='d')),
-        tooltip=['Responsavel', 'Atrasadas', 'Total']
+        y=alt.Y('Atrasadas', title='Qtd Atrasos', axis=alt.Axis(format='d'))
     ).properties(height=300, background='transparent').configure_view(strokeOpacity=0)
     st.altair_chart(chart, use_container_width=True)
 
