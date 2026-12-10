@@ -172,7 +172,6 @@ cython_debug/
 # Project specific
 dados_demanda.db
 demanda.db
-web/
 api.py
 run_dashboard.py
 README_EXECUTAVEL.txt

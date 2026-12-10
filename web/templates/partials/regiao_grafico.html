@@ -1,0 +1,43 @@
+<div class="grid-2col" style="margin-bottom: 16px;">
+  <div class="panel">
+    <h4 class="sub-title">Quantidade x Localidade</h4>
+    {{ chart_loc | safe }}
+  </div>
+  <div class="panel">
+    <h4 class="sub-title">Regiões com Atrasos</h4>
+    {{ chart_atr | safe }}
+  </div>
+</div>
+
+<div class="panel">
+  {% if rows %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Região</th>
+            <th>Total</th>
+            <th>Aprovadas (&lt;8 Dias)</th>
+            <th>Fora do prazo</th>
+            <th>Aprovadas (com 8 dias)</th>
+            <th>Demanda do dia</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.regiao }}</td>
+              <td>{{ r.total }}</td>
+              <td>{{ r.atrasadas }}</td>
+              <td>{{ r.urgencia }}</td>
+              <td>{{ r.alertas }}</td>
+              <td>{{ r.critico }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">Sem dados de região disponíveis.</div>
+  {% endif %}
+</div>

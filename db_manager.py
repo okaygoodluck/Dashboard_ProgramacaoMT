@@ -58,7 +58,10 @@ def desativar_modo_edicao_rapida():
 desativar_modo_edicao_rapida()
 
 
-FERIADOS_BASE = ["2026-01-01", "2026-04-03", "2026-04-21", "2026-05-01", "2026-06-04", "2026-08-15", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-15", "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-25"]
+FERIADOS_BASE = [
+    "2026-01-01", "2026-04-03", "2026-04-21", "2026-05-01", "2026-06-04", "2026-08-15", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-15", "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-25",
+    "2027-01-01", "2027-02-08", "2027-02-09", "2027-02-10", "2027-03-26", "2027-04-21", "2027-05-01", "2027-05-27", "2027-08-15", "2027-09-07", "2027-10-12", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-08", "2027-12-25", "2027-12-31"
+]
 
 def get_agora_br():
     """Retorna o horário atual em Brasília (UTC-3)."""
@@ -447,7 +450,8 @@ def get_connection_config(*args, **kwargs):
     try:
         conn = sqlite3.connect(path, timeout=30)
         try:
-            conn.execute("PRAGMA journal_mode = MEMORY")
+            mode = "MEMORY" if _is_network_path(path) else "WAL"
+            conn.execute(f"PRAGMA journal_mode = {mode}")
             conn.execute("PRAGMA synchronous = NORMAL")
         except Exception:
             pass

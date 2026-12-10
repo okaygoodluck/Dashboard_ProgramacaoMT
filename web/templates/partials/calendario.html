@@ -1,0 +1,47 @@
+<div>
+  <div class="cal-nav-bar">
+    <button type="button"
+            class="btn"
+            hx-get="/tabs/calendario?offset={{ offset - 1 }}"
+            hx-target="#tab-content"
+            hx-indicator="#tab-spinner">
+      ❮ Mês Anterior
+    </button>
+
+    {% if offset != 0 %}
+      <button type="button"
+              class="btn"
+              hx-get="/tabs/calendario?offset=0"
+              hx-target="#tab-content"
+              hx-indicator="#tab-spinner">
+        📅 Voltar para Mês Atual
+      </button>
+    {% endif %}
+
+    <button type="button"
+            class="btn"
+            hx-get="/tabs/calendario?offset={{ offset + 1 }}"
+            hx-target="#tab-content"
+            hx-indicator="#tab-spinner">
+      Próximo Mês ❯
+    </button>
+  </div>
+
+  <div class="cal-two-months">
+    <div class="cal-month-card">
+      <div class="cal-month-title">{{ title_m1 }}</div>
+      <div class="cal-weekdays">
+        <span>DOM</span><span>SEG</span><span>TER</span><span>QUA</span><span>QUI</span><span>SEX</span><span>SÁB</span>
+      </div>
+      <div class="cal-grid">{{ html_days_m1 | safe }}</div>
+    </div>
+
+    <div class="cal-month-card">
+      <div class="cal-month-title">{{ title_m2 }}</div>
+      <div class="cal-weekdays">
+        <span>DOM</span><span>SEG</span><span>TER</span><span>QUA</span><span>QUI</span><span>SEX</span><span>SÁB</span>
+      </div>
+      <div class="cal-grid">{{ html_days_m2 | safe }}</div>
+    </div>
+  </div>
+</div>

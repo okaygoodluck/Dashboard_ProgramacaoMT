@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="login-wrap">
+  <div class="login-card">
+    <h2 style="font-size: 1.55rem; letter-spacing: 0.5px;">🧊 CENTRO DE CONTROLE</h2>
+    <p style="color: #9fb3c8; font-size: 0.78rem; margin: 6px 0 24px; letter-spacing: 1.5px; opacity: 0.8;">
+      AUTENTICAÇÃO EXCLUSIVA
+    </p>
+
+    {% if error %}
+      <div class="alert alert-err" style="text-align: left;">{{ error }}</div>
+    {% endif %}
+    {% if warning %}
+      <div class="alert alert-warn" style="text-align: left;">{{ warning }}</div>
+    {% endif %}
+
+    <form method="post" action="/login" style="text-align: left;">
+      <div style="margin-bottom: 14px;">
+        <label for="matricula" class="field-label">Matrícula</label>
+        <input id="matricula" name="matricula" type="text" class="input" placeholder="C000000" value="{{ matricula | default('') }}" required autofocus>
+      </div>
+      <div style="margin-bottom: 14px;">
+        <label for="password" class="field-label">Senha</label>
+        <input id="password" name="password" type="password" class="input" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="login-btn">ACESSAR SISTEMA</button>
+    </form>
+
+    <button type="button"
+            class="login-link-btn"
+            hx-get="/auth/forgot"
+            hx-target="#modal-body">
+      Esqueci minha senha
+    </button>
+
+    <p style="font-size: 0.62rem; color: #64748b; margin-top: 28px; letter-spacing: 3px;">
+      PROGRAMAÇÃO MT • v1.5
+    </p>
+  </div>
+</div>
+
+<dialog id="ccp-modal" class="ccp-modal modal-sm">
+  <div class="modal-header">
+    <strong>🔑 Recuperação de Senha</strong>
+    <button type="button" class="btn-icon" onclick="document.getElementById('ccp-modal').close()">✕</button>
+  </div>
+  <div id="modal-body" class="modal-body"></div>
+</dialog>
+{% endblock %}

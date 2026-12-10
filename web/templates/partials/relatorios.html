@@ -1,0 +1,51 @@
+<div>
+  <form id="rel-global-form" class="panel" style="display: flex; gap: 14px; flex-wrap: wrap; align-items: end;">
+    <div style="min-width: 240px;">
+      <label for="rel-resp" class="field-label">Selecione o Responsável:</label>
+      <select id="rel-resp" name="resp" class="select" hx-get="/partials/relatorios/all" hx-target="#rel-body"
+        hx-include="#rel-global-form" hx-indicator="#rel-spin">
+        <option value="Todos (Visão Global)">Todos (Visão Global)</option>
+        {% for u in usuarios_d1 %}
+        <option value="{{ u }}">{{ u }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="min-width: 220px;">
+      <span class="field-label">Selecione a Região:</span>
+      <details class="multi-dd" id="rel-reg-dd">
+        <summary>
+          <span id="rel-reg-label">Todas (Visão Global)</span>
+          <span class="multi-dd-caret">▼</span>
+        </summary>
+        <div class="multi-dd-menu">
+          <div class="multi-dd-head">
+            <input type="text" class="multi-dd-search" placeholder="Filtrar região..."
+              oninput="var q=this.value.toLowerCase(); this.closest('.multi-dd-menu').querySelectorAll('.multi-dd-opt').forEach(function(el){ el.style.display = el.textContent.toLowerCase().includes(q) ? 'flex' : 'none'; });">
+            <button type="button" class="multi-dd-clear"
+              onclick="var dd=this.closest('.multi-dd'); dd.querySelectorAll('input[type=checkbox]').forEach(function(c){c.checked=false;}); document.getElementById('rel-reg-label').textContent='Todas (Visão Global)'; htmx.ajax('GET', '/partials/relatorios/all', {target:'#rel-body', values: htmx.values(document.getElementById('rel-global-form'))});">
+              Limpar
+            </button>
+          </div>
+          <div class="multi-dd-list">
+            {% for r in regioes_rel %}
+            <label class="multi-dd-opt">
+              <input type="checkbox" name="regioes" value="{{ r }}" hx-get="/partials/relatorios/all"
+                hx-target="#rel-body" hx-include="#rel-global-form" hx-indicator="#rel-spin"
+                onchange="var chks=Array.from(document.querySelectorAll('#rel-reg-dd input[type=checkbox]:checked')).map(function(c){return c.value;}); document.getElementById('rel-reg-label').textContent = chks.length === 0 ? 'Todas (Visão Global)' : (chks.length <= 2 ? chks.join(', ') : chks.length + ' selecionadas');">
+              <span>{{ r }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <span id="rel-spin" class="htmx-indicator"><span class="spinner"></span> Atualizando relatórios...</span>
+  </form>
+
+  <div id="rel-body" hx-get="/partials/relatorios/all" hx-trigger="load" hx-include="#rel-global-form"
+    hx-indicator="#rel-spin">
+    <div class="panel">Carregando análises gerenciais...</div>
+  </div>
+</div>

@@ -76,13 +76,11 @@ def build_package():
         
     os.makedirs(dist_dir, exist_ok=True)
 
-    # 2. Whitelist de arquivos essenciais do Cliente Portátil (Thin Client)
+    # 2. Whitelist de arquivos essenciais do Cliente Portátil (FastAPI + HTMX)
     # NÃO incluir bancos de dados (.db): a versão portátil conecta 100% na base oficial da rede
     essential_files = [
         '.env',
-        'dashboard.py',
-        'db_manager.py',
-        'ccp_ui.py'
+        'db_manager.py'
     ]
 
     print("[*] Copiando arquivos essenciais da interface...")
@@ -95,7 +93,7 @@ def build_package():
             print(f" [!] AVISO: {f} não encontrado.")
 
     # 3. Copiar pastas modulares da interface
-    essential_folders = ['components', 'views', '.streamlit']
+    essential_folders = ['web', 'views']
     for folder in essential_folders:
         src = os.path.join(root_dir, folder)
         if os.path.exists(src):
@@ -154,7 +152,7 @@ def build_package():
         # Validação do runtime portátil
         py_exe = os.path.join(python_dest, 'python.exe')
         test_import = subprocess.run(
-            [py_exe, "-c", "import streamlit, pandas, openpyxl, playwright, bcrypt; print('OK')"],
+            [py_exe, "-c", "import fastapi, uvicorn, jinja2, plotly, pandas, openpyxl, bcrypt; print('OK')"],
             capture_output=True, text=True
         )
         if "OK" in test_import.stdout:
@@ -165,7 +163,7 @@ def build_package():
         print("[!] ERRO CRITICO: Pasta 'python' nao encontrada na raiz!")
         return
 
-    # 5. Criar Inicializador CCP
+    # 5. Criar Inicializador CCP (FastAPI + HTMX)
     launch_script = """@echo off
 setlocal
 cd /d "%~dp0"
@@ -180,8 +178,9 @@ set "PY_EXE=%PY_DIR%\\python.exe"
 set PYTHONNOUSERSITE=1
 set PYTHONPATH=
 
-echo [*] Iniciando Dashboard CCP...
-"%PY_EXE%" -m streamlit run dashboard.py --server.fileWatcherType none --browser.gatherUsageStats false
+echo [*] Iniciando Dashboard CCP Web (FastAPI + HTMX)...
+start "" "http://127.0.0.1:8010"
+"%PY_EXE%" -m uvicorn web.app:app --host 127.0.0.1 --port 8010
 if errorlevel 1 (
     echo [ERRO] Falha ao iniciar o CCP. Verifique se os arquivos estao completos.
     pause
@@ -189,7 +188,7 @@ if errorlevel 1 (
 """
     with open(os.path.join(dist_dir, "Iniciar_CCP.bat"), "w") as f:
         f.write(launch_script)
-    print(" [OK] Iniciar_CCP.bat criado (otimizado, sem verificacao de pip).")
+    print(" [OK] Iniciar_CCP.bat criado (FastAPI + HTMX).")
 
     # 6. Criar Pacote ZIP Final
     print(f"[*] Criando pacote final {zip_name}...")

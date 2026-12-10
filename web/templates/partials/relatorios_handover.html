@@ -1,0 +1,133 @@
+<div class="panel">
+  <h2 class="section-title">📸 Relatório das Transição de Regiões</h2>
+  <p style="font-size: 0.82rem; color: #94a3b8; margin-top: 0;">
+    Consulte o retrato congelado do passivo de uma região no momento exato da troca de responsabilidade entre técnicos.
+  </p>
+
+  {% if msg_ok %}
+    <div class="alert alert-ok">{{ msg_ok }}</div>
+  {% endif %}
+
+  <div class="grid-handover">
+    <form id="handover-filter-form"
+          hx-get="/partials/relatorios/handover"
+          hx-target="#rel-handover-sec"
+          hx-trigger="change"
+          hx-indicator="#ho-spin"
+          style="display: flex; flex-direction: column; gap: 10px;">
+      <h4 class="sub-title" style="margin-bottom: 0;">Filtros Handover</h4>
+      <div>
+        <label class="field-label" for="ho-reg">Selecione a Região:</label>
+        <select id="ho-reg" name="regiao" class="select">
+          <option value="Todas (Visão Global)">Todas (Visão Global)</option>
+          {% for r in regioes_trans %}
+            <option value="{{ r }}" {% if r == reg_sel %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="ho-resp">Selecione o Responsável:</label>
+        <select id="ho-resp" name="resp" class="select">
+          <option value="Todos">Todos</option>
+          {% for r in responsaveis_trans %}
+            <option value="{{ r }}" {% if r == resp_sel %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <span id="ho-spin" class="htmx-indicator"><span class="spinner"></span> Filtrando...</span>
+    </form>
+
+    <div>
+      <h4 class="sub-title">Registros de Transição Encontrados: {{ rows | length }}</h4>
+      {% if rows %}
+        <div class="data-table-wrap" style="max-height: 360px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Data / Hora da Troca</th>
+                <th>Região</th>
+                <th>Técnico Anterior</th>
+                <th>Novo Técnico</th>
+                <th>Aprovadas Herdadas</th>
+                <th>Atrasadas Herdadas</th>
+                <th>8 Dias Úteis</th>
+                <th>9 Dias Úteis</th>
+                <th>10 Dias Úteis</th>
+                <th>11 Dias Úteis</th>
+                <th>Total Geral Região</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in rows %}
+                <tr>
+                  <td>{{ r.data_fmt }}</td>
+                  <td>{{ r.sigla_regiao }}</td>
+                  <td>{{ r.nome_anterior }}</td>
+                  <td>{{ r.nome_novo }}</td>
+                  <td>{{ r.aprovadas_herdadas }}</td>
+                  <td>{{ r.atrasadas_herdadas }}</td>
+                  <td>{{ r.du8_herdadas }}</td>
+                  <td>{{ r.du9_herdadas }}</td>
+                  <td>{{ r.du10_herdadas }}</td>
+                  <td>{{ r.du11_herdadas }}</td>
+                  <td>{{ r.total_pendentes }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if ultima %}
+          <div style="margin-top: 14px;">
+            <h4 class="sub-title">📊 Comparativo da Última Transição (Região {{ ultima.sigla_regiao }})</h4>
+            <p style="font-size: 0.8rem; color: #94a3b8; margin: 4px 0 10px;">
+              Troca realizada em {{ ultima.data_fmt }}: De <strong>{{ ultima.nome_anterior }}</strong> ➔ <strong>{{ ultima.nome_novo }}</strong>.
+              Solicitações "Em Elaboração" permanecem travadas com o técnico de origem; o novo técnico herda as Aprovadas.
+            </p>
+            <div class="kpi-grid-3">
+              <div class="metric-box">
+                <div class="metric-label">📦 Aprovadas Herdadas</div>
+                <div class="metric-val">{{ ultima.aprovadas_herdadas }} manobras</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">🚨 Atrasadas Herdadas</div>
+                <div class="metric-val">{{ ultima.atrasadas_herdadas }} manobras</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-label">📅 Prazos (8D / 9D / 10D / 11D)</div>
+                <div class="metric-val">{{ ultima.du8_herdadas }} | {{ ultima.du9_herdadas }} | {{ ultima.du10_herdadas }} | {{ ultima.du11_herdadas }}</div>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+
+        {% if user.nivel == "ADM" %}
+          <details style="margin-top: 12px;">
+            <summary style="cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px;">
+              🛠️ Gerenciar / Excluir Registro de Transição (ADM)
+            </summary>
+            <form hx-post="/partials/relatorios/handover/delete"
+                  hx-target="#rel-handover-sec"
+                  hx-confirm="Confirma a exclusão do registro de transição selecionado?"
+                  style="display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-top: 10px;">
+              <input type="hidden" name="regiao" value="{{ reg_sel }}">
+              <input type="hidden" name="resp" value="{{ resp_sel }}">
+              <div style="flex: 1; min-width: 260px;">
+                <label class="field-label">Selecione o registro para remover:</label>
+                <select name="id_transicao" class="select">
+                  {% for r in rows %}
+                    <option value="{{ r.id }}">ID {{ r.id }} - Região {{ r.sigla_regiao }} ({{ r.nome_anterior }} ➔ {{ r.nome_novo }} em {{ r.data_fmt }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <button type="submit" class="btn btn-danger">🗑️ Confirmar Exclusão</button>
+            </form>
+          </details>
+        {% endif %}
+      {% else %}
+        <div class="alert alert-info">Nenhuma transição de região registrada para os filtros selecionados.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+

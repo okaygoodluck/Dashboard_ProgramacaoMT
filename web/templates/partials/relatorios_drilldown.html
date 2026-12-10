@@ -1,0 +1,58 @@
+<div class="panel" style="border-color: var(--accent);">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;">
+    <h4 class="sub-title" style="margin: 0;">🔍 {{ nome_serie }} [{{ data_clicada }}] [{{ resp_d1 }}]</h4>
+    <button type="button"
+            class="btn-icon"
+            title="Fechar detalhamento"
+            onclick="document.getElementById('perf-drilldown').innerHTML='';">
+      ✕
+    </button>
+  </div>
+  {% if rows %}
+    <div class="grid-2col" style="margin-bottom: 12px;">
+      <div>
+        <strong style="font-size: 0.82rem;">Por Região</strong>
+        <div class="data-table-wrap" style="margin-top: 6px; max-height: 220px;">
+          <table class="data-table">
+            <thead><tr><th>Região</th><th>Quantidade</th></tr></thead>
+            <tbody>
+              {% for r in resumo_regiao %}
+                <tr><td>{{ r.regiao }}</td><td>{{ r.qtd }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% if resumo_situacao %}
+        <div>
+          <strong style="font-size: 0.82rem;">Por Situação Apurada</strong>
+          <div class="data-table-wrap" style="margin-top: 6px; max-height: 220px;">
+            <table class="data-table">
+              <thead><tr><th>Situação</th><th>Quantidade</th></tr></thead>
+              <tbody>
+                {% for r in resumo_situacao %}
+                  <tr><td>{{ r.situacao }}</td><td>{{ r.qtd }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <strong style="font-size: 0.82rem;">📋 Solicitações Detalhadas ({{ rows | length }})</strong>
+    <div class="data-table-wrap" style="margin-top: 6px; max-height: 300px;">
+      <table class="data-table">
+        <thead><tr>{% for c in cols %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>{% for c in cols %}<td>{{ r[c] }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">Nenhuma solicitação encontrada para este ponto.</div>
+  {% endif %}
+</div>
+

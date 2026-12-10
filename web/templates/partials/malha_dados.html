@@ -1,0 +1,40 @@
+<div class="grid-2col" style="margin-bottom: 16px;">
+  <div class="panel">
+    <h4 class="sub-title">Top 10 Malhas (Volume)</h4>
+    {{ chart_vol | safe }}
+  </div>
+  <div class="panel">
+    <h4 class="sub-title">Top Malhas com Atraso</h4>
+    {{ chart_atr | safe }}
+  </div>
+</div>
+
+<div class="panel">
+  {% if rows %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Ref_Malha</th>
+            <th>Total</th>
+            <th>Atrasadas</th>
+            <th>% Atraso</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>{{ r.malha }}</td>
+              <td>{{ r.total }}</td>
+              <td>{{ r.atrasadas }}</td>
+              <td>{{ r.pct }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">Sem dados de malha disponíveis.</div>
+  {% endif %}
+</div>
+

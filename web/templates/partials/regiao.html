@@ -1,0 +1,132 @@
+<div>
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+    <h2 class="section-title" style="margin: 0;">Análise Consolidada por Região</h2>
+    <span id="reg-spin" class="htmx-indicator"><span class="spinner"></span> Atualizando...</span>
+  </div>
+
+  <form id="regiao-peso-form"
+        class="panel"
+        hx-get="/partials/regiao/grafico"
+        hx-target="#regiao-peso-chart"
+        hx-trigger="change"
+        hx-indicator="#reg-spin">
+    <input type="hidden" id="reg-periodo-input" name="periodo" value="{{ periodo_atual }}">
+    <div class="filters-bar" style="margin-bottom: 0;">
+      {% if show_tec_filter %}
+        <div style="min-width: 220px;">
+          <span class="field-label">Técnico:</span>
+          <details class="multi-dd" id="reg-tec-dd">
+            <summary>
+              <span id="reg-tec-label">Todos</span>
+              <span class="multi-dd-caret">▼</span>
+            </summary>
+            <div class="multi-dd-menu">
+              <div class="multi-dd-head">
+                <input type="text"
+                       class="multi-dd-search"
+                       placeholder="Filtrar técnico..."
+                       oninput="var q=this.value.toLowerCase(); this.closest('.multi-dd-menu').querySelectorAll('.multi-dd-opt').forEach(function(el){ el.style.display = el.textContent.toLowerCase().includes(q) ? 'flex' : 'none'; });">
+                <button type="button"
+                        class="multi-dd-clear"
+                        onclick="var dd=this.closest('.multi-dd'); dd.querySelectorAll('input[type=checkbox]').forEach(function(c){c.checked=false;}); document.getElementById('reg-tec-label').textContent='Todos'; syncRegioesByTecnicoReg(); htmx.trigger('#regiao-peso-form', 'change');">
+                  Limpar
+                </button>
+              </div>
+              <div class="multi-dd-list">
+                {% for t in tecnicos %}
+                  <label class="multi-dd-opt">
+                    <input type="checkbox" name="tecnicos" value="{{ t }}"
+                           data-regs='{{ tec_regioes_map.get(t, []) | tojson }}'
+                           onchange="var chks=Array.from(document.querySelectorAll('#reg-tec-dd input[type=checkbox]:checked')).map(function(c){return c.value;}); document.getElementById('reg-tec-label').textContent = chks.length === 0 ? 'Todos' : (chks.length === 1 ? chks[0] : chks.length + ' selecionados'); syncRegioesByTecnicoReg();">
+                    <span>{{ t }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </div>
+          </details>
+        </div>
+      {% endif %}
+
+      <div style="min-width: 220px;">
+        <span class="field-label">Região:</span>
+        <details class="multi-dd" id="reg-reg-dd">
+          <summary>
+            <span id="reg-reg-label">Todas</span>
+            <span class="multi-dd-caret">▼</span>
+          </summary>
+          <div class="multi-dd-menu">
+            <div class="multi-dd-head">
+              <input type="text"
+                     class="multi-dd-search"
+                     placeholder="Filtrar região..."
+                     oninput="var q=this.value.toLowerCase(); this.closest('.multi-dd-menu').querySelectorAll('.multi-dd-opt').forEach(function(el){ var okTec = el.dataset.tecMatch !== '0'; el.style.display = (okTec && el.textContent.toLowerCase().includes(q)) ? 'flex' : 'none'; });">
+              <button type="button"
+                      class="multi-dd-clear"
+                      onclick="var dd=this.closest('.multi-dd'); dd.querySelectorAll('input[type=checkbox]').forEach(function(c){c.checked=false;}); document.getElementById('reg-reg-label').textContent='Todas'; htmx.trigger('#regiao-peso-form', 'change');">
+                Limpar
+              </button>
+            </div>
+            <div class="multi-dd-list">
+              {% for r in regioes_all %}
+                <label class="multi-dd-opt">
+                  <input type="checkbox" name="regioes" value="{{ r }}"
+                         onchange="var chks=Array.from(document.querySelectorAll('#reg-reg-dd input[type=checkbox]:checked')).map(function(c){return c.value;}); document.getElementById('reg-reg-label').textContent = chks.length === 0 ? 'Todas' : (chks.length <= 2 ? chks.join(', ') : chks.length + ' selecionadas');">
+                  <span>{{ r }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div>
+        <span class="field-label">Período:</span>
+        <div class="preset-group">
+          {% for p in ["8D", "9D", "10D", "11D", "TODOS"] %}
+            <button type="button"
+                    class="preset-btn {{ 'active' if p == periodo_atual else '' }}"
+                    onclick="document.getElementById('reg-periodo-input').value='{{ p }}'; this.parentElement.querySelectorAll('.preset-btn').forEach(function(b){b.classList.remove('active');}); this.classList.add('active'); htmx.trigger('#regiao-peso-form', 'change');">
+              {{ p }}
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <div id="regiao-peso-chart">
+    {% include "partials/regiao_grafico.html" %}
+  </div>
+</div>
+
+<script>
+function syncRegioesByTecnicoReg() {
+  var tecChecks = Array.from(document.querySelectorAll('#reg-tec-dd input[type=checkbox]:checked'));
+  var regMenu = document.querySelector('#reg-reg-dd .multi-dd-list');
+  if (!regMenu) return;
+  var searchEl = document.querySelector('#reg-reg-dd .multi-dd-search');
+  var q = searchEl ? searchEl.value.toLowerCase() : '';
+  var allowed = null;
+  if (tecChecks.length > 0) {
+    allowed = new Set();
+    tecChecks.forEach(function(chk) {
+      try {
+        JSON.parse(chk.getAttribute('data-regs') || '[]').forEach(function(r) { allowed.add(r); });
+      } catch (e) {}
+    });
+  }
+  regMenu.querySelectorAll('.multi-dd-opt').forEach(function(opt) {
+    var cb = opt.querySelector('input[type=checkbox]');
+    var okTec = !allowed || allowed.has(cb.value);
+    if (!okTec) cb.checked = false;
+    opt.dataset.tecMatch = okTec ? '1' : '0';
+    var okSearch = !q || opt.textContent.toLowerCase().includes(q);
+    opt.style.display = (okTec && okSearch) ? 'flex' : 'none';
+  });
+  var selRegs = Array.from(regMenu.querySelectorAll('input[type=checkbox]:checked')).map(function(c){return c.value;});
+  var lbl = document.getElementById('reg-reg-label');
+  if (lbl) {
+    lbl.textContent = selRegs.length === 0 ? 'Todas' : (selRegs.length <= 2 ? selRegs.join(', ') : selRegs.length + ' selecionadas');
+  }
+}
+</script>

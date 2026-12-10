@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title | default("Centro de Controle da Programação") }}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/ccp.css?v=3">
+  <script src="/static/htmx.min.js"></script>
+  <script src="/plotly.min.js"></script>
+</head>
+
+<body>
+  <div class="global-progress" aria-hidden="true"></div>
+  {% block content %}{% endblock %}
+  <script>
+    (function () {
+      var activeReqs = 0;
+      document.body.addEventListener("htmx:beforeRequest", function () {
+        activeReqs++;
+        document.body.classList.add("htmx-loading");
+      });
+      function finishReq() {
+        activeReqs = Math.max(0, activeReqs - 1);
+        if (activeReqs === 0) {
+          document.body.classList.remove("htmx-loading");
+        }
+      }
+      document.body.addEventListener("htmx:afterRequest", finishReq);
+      document.body.addEventListener("htmx:responseError", finishReq);
+      document.body.addEventListener("htmx:sendError", finishReq);
+      document.body.addEventListener("htmx:afterSwap", function (evt) {
+        if (evt.detail && evt.detail.target && evt.detail.target.id === "modal-body") {
+          var dlg = document.getElementById("ccp-modal");
+          if (dlg && !dlg.open) {
+            dlg.showModal();
+          }
+        }
+      });
+
+      function tickClock() {
+        var el = document.getElementById("digital-clock");
+        if (!el) return;
+        var now = new Date();
+        var h = String(now.getHours()).padStart(2, "0");
+        var m = String(now.getMinutes()).padStart(2, "0");
+        var s = String(now.getSeconds()).padStart(2, "0");
+        el.textContent = h + ":" + m + ":" + s;
+      }
+      setInterval(tickClock, 1000);
+      tickClock();
+
+      document.addEventListener("click", function(e) {
+        document.querySelectorAll("details.multi-dd[open]").forEach(function(dd) {
+          if (!dd.contains(e.target)) {
+            dd.removeAttribute("open");
+          }
+        });
+      });
+
+      document.body.addEventListener("ccpRefreshed", function() {
+        var detForm = document.getElementById("detalhes-filter-form");
+        if (detForm) { htmx.trigger(detForm, "change"); return; }
+        var regForm = document.getElementById("regiao-peso-form");
+        if (regForm) { htmx.trigger(regForm, "change"); return; }
+        var malhaBox = document.getElementById("malha-dados");
+        if (malhaBox) {
+          var activeBtn = malhaBox.parentElement.querySelector(".preset-btn.active");
+          if (activeBtn) { activeBtn.click(); return; }
+        }
+        var relForm = document.getElementById("rel-global-form");
+        if (relForm) {
+          htmx.ajax("GET", "/partials/relatorios/all", {
+            target: "#rel-body",
+            values: htmx.values(relForm)
+          });
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>

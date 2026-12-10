@@ -1,0 +1,14 @@
+<div>
+  <h3 style="margin-bottom: 10px;">Mostrando: <strong>{{ kpi_name }}</strong> ({{ table.total_count }} itens)</h3>
+  {% if table.total_count == 0 %}
+    <div class="alert alert-info">Nenhuma solicitação encontrada para este filtro.</div>
+  {% else %}
+    <div class="legend-strip">
+      <span class="legend-item"><span class="legend-box legend-box-red"></span><strong>Pendente / Conjunto Restrito</strong></span>
+      <span class="legend-item"><span class="legend-box legend-box-orange"></span><strong>Conferir BI (Divergente)</strong></span>
+      <span class="legend-item"><span class="legend-box legend-box-green"></span><strong>E-mail Confirmado</strong></span>
+    </div>
+    {% include "partials/styled_table.html" %}
+  {% endif %}
+</div>
+

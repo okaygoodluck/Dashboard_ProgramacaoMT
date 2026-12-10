@@ -9,3 +9,6 @@ python-dotenv
 bcrypt
 extra-streamlit-components==0.1.81
 plotly
+fastapi
+jinja2
+python-multipart

@@ -1,0 +1,24 @@
+<div>
+  <h3 style="margin-bottom: 8px;">✏️ Editar Acesso e E-mail</h3>
+  <p style="font-size: 0.86rem; color: #94a3b8; margin-top: 0;">
+    Usuário: <strong>{{ nome }}</strong> (<code>{{ matricula }}</code>)
+  </p>
+  <form hx-post="/partials/config/usuarios/{{ matricula }}/edit"
+        hx-target="#config-usuarios-box"
+        onsubmit="setTimeout(function(){ document.getElementById('ccp-modal').close(); }, 150);">
+    <div style="margin-bottom: 10px;">
+      <label class="field-label">Nível de Acesso</label>
+      <select name="nivel" class="select">
+        {% for opt in ["Usuario", "SubGerencial", "Gerencial", "ADM"] %}
+          <option value="{{ opt }}" {% if opt == nivel %}selected{% endif %}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="margin-bottom: 14px;">
+      <label class="field-label">E-mail Corporativo Cemig</label>
+      <input name="email" type="email" class="input" value="{{ email | default('') }}">
+    </div>
+    <button type="submit" class="btn btn-primary" style="width: 100%;">Salvar Alterações</button>
+  </form>
+</div>
+

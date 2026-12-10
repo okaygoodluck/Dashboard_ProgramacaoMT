@@ -1,0 +1,175 @@
+<div>
+  <div class="panel">
+    <div
+      style="display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+      <h2 class="section-title" style="margin: 0;">Performance por Técnico</h2>
+      <form id="rel-perf-form" hx-get="/partials/relatorios/tecnico" hx-target="#rel-tecnico-sec"
+        hx-include="#rel-global-form" hx-trigger="change" hx-indicator="#perf-spin"
+        style="display: flex; gap: 8px; align-items: end; flex-wrap: wrap;">
+        <div>
+          <label class="field-label" for="perf-ini">Início</label>
+          <input id="perf-ini" name="dt_ini" type="date" class="input" value="{{ perf_ini }}" min="2026-07-07"
+            max="{{ hoje_iso }}">
+        </div>
+        <div>
+          <label class="field-label" for="perf-fim">Fim</label>
+          <input id="perf-fim" name="dt_fim" type="date" class="input" value="{{ perf_fim }}" min="2026-07-07"
+            max="{{ hoje_iso }}">
+        </div>
+        <span id="perf-spin" class="htmx-indicator"><span class="spinner"></span></span>
+      </form>
+    </div>
+
+    {% if not resp_d1 %}
+    <div class="alert alert-info">Selecione um responsável específico no filtro acima para visualizar a Performance por
+      Técnico e a Produtividade Média.</div>
+    {% else %}
+    <p style="font-size: 0.78rem; color: #94a3b8; margin: 0 0 8px;">Clique em qualquer barra do gráfico abaixo para
+      abrir o detalhamento (drill-down).</p>
+    {{ chart_perf | safe }}
+    <div id="perf-drilldown" style="margin-top: 12px;"></div>
+
+    {% if resumo_prod %}
+    <hr class="divider">
+    <h4 class="sub-title">Produtividade Média</h4>
+    <div class="kpi-grid-4">
+      <div class="metric-box">
+        <div class="metric-label">Média Aprovadas / dia útil</div>
+        <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_novas | default(0.0)) }}</div>
+        <div class="metric-help">{{ resumo_prod.total_novas | default(0) }} aprovadas em {{ resumo_prod.dias_uteis }}
+          d.u.</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Média Enviadas ao CONDIS / dia útil</div>
+        <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_condis) }}</div>
+        <div class="metric-help">{{ resumo_prod.total_condis }} envios em {{ resumo_prod.dias_uteis }} d.u.</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Estoque Médio Retido / dia útil</div>
+        <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_em_elaboracao + resumo_prod.media_elaboradas) }}
+        </div>
+        <div class="metric-help">Em Elab.: {{ "%.1f"|format(resumo_prod.media_em_elaboracao) }} | Análise: {{
+          "%.1f"|format(resumo_prod.media_elaboradas) }}</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Média de Dias Retidos (Em Elab. + Elab.)</div>
+        <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_dias_uteis_retencao_geral) }} d.u.</div>
+        <div class="metric-help">{{ "%.1f"|format(resumo_prod.media_dias_corridos_retencao_geral) }} corridos · {{
+          resumo_prod.qtd_atual_retidas_total }} ativas</div>
+      </div>
+    </div>
+
+    {{ chart_prod_ret | safe }}
+    <p style="font-size: 0.76rem; color: #94a3b8; margin-top: 4px;">
+      Médias calculadas sobre {{ resumo_prod.dias_uteis }} dia(s) útil(eis) a partir de 26/10/2026.
+    </p>
+
+    {% if retidas_rows %}
+    <details style="margin-top: 10px;">
+      <summary
+        style="cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px;">
+        📋 Relatório de Solicitações Paradas ({{ resumo_prod.qtd_atual_retidas_total }})
+      </summary>
+      <div class="data-table-wrap" style="margin-top: 8px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              {% for c in retidas_cols %}<th>{{ c }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in retidas_rows %}
+            <tr>
+              {% for c in retidas_cols %}<td>{{ r[c] }}</td>{% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+    {% endif %}
+
+    <details style="margin-top: 10px;">
+      <summary
+        style="cursor: pointer; font-weight: 600; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px;">
+        📋 Relatório de Aprovadas Paradas ({{ aprovadas_paradas_rows | length }})
+      </summary>
+      {% if aprovadas_paradas_rows %}
+        <div class="data-table-wrap" style="margin-top: 8px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                {% for c in aprovadas_paradas_cols %}<th>{{ c }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in aprovadas_paradas_rows %}
+              <tr>
+                {% for c in aprovadas_paradas_cols %}<td>{{ r[c] }}</td>{% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="alert alert-info" style="margin-top: 8px;">Nenhuma solicitação APROVADA parada há mais de 2 dias para este técnico.</div>
+      {% endif %}
+    </details>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2 class="section-title">Análise de Demanda</h2>
+    <div class="kpi-grid-4">
+      <div class="premium-card accent-blue">
+        <div class="premium-card-head">
+          <div class="premium-card-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none">{{ icon_people |
+              safe }}</svg></div>
+          <span class="premium-card-title">Novas no Período</span>
+        </div>
+        <div class="premium-card-value">{{ tot_novas_fmt }}</div>
+      </div>
+
+      <div class="premium-card accent-emerald">
+        <div class="premium-card-head">
+          <div class="premium-card-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none">{{ icon_tick | safe
+              }}</svg></div>
+          <span class="premium-card-title">Enviadas ao Condis no Período</span>
+        </div>
+        <div class="premium-card-value">{{ tot_tratadas_fmt }}</div>
+      </div>
+
+      <div class="premium-card accent-orange">
+        <div class="premium-card-head">
+          <div class="premium-card-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none">{{ icon_danger |
+              safe }}</svg></div>
+          <span class="premium-card-title">Reprovadas / Canceladas</span>
+        </div>
+        <div class="premium-card-value">{{ tot_reprovadas_fmt }}</div>
+      </div>
+
+      <div class="premium-card {{ 'card-saldo-red' if saldo > 0 else 'card-saldo-green' }}">
+        <div class="premium-card-head">
+          <div class="premium-card-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none">{{ icon_flash |
+              safe }}</svg></div>
+          <span class="premium-card-title">Saldo do Período</span>
+        </div>
+        <div class="premium-card-value">{{ saldo_fmt }}</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom: 16px;">{{ chart_fluxo | safe }}</div>
+
+    <div class="grid-2col">
+      <div>
+        <h4 class="sub-title">Rank das Demandas Elevadas</h4>
+        {{ chart_rank_p | safe }}
+      </div>
+      <div>
+        <h4 class="sub-title">Rank das Demandas Controladas</h4>
+        {{ chart_rank_m | safe }}
+      </div>
+    </div>
+  </div>
+</div>

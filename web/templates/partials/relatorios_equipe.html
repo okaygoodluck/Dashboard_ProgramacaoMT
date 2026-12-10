@@ -1,0 +1,77 @@
+<div class="panel">
+  <div style="display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+    <h2 class="section-title" style="margin: 0;">Análise por Responsável</h2>
+    <form id="rel-eq-form"
+          hx-get="/partials/relatorios/equipe"
+          hx-target="#rel-equipe-sec"
+          hx-include="#rel-global-form"
+          hx-trigger="change"
+          hx-indicator="#eq-spin"
+          style="display: flex; gap: 8px; align-items: end; flex-wrap: wrap;">
+      <div>
+        <label class="field-label" for="eq-ini">Início</label>
+        <input id="eq-ini" name="dt_ini" type="date" class="input" value="{{ eq_ini }}">
+      </div>
+      <div>
+        <label class="field-label" for="eq-fim">Fim</label>
+        <input id="eq-fim" name="dt_fim" type="date" class="input" value="{{ eq_fim }}">
+      </div>
+      <div class="preset-group">
+        {% for p, (p_ini, p_fim) in eq_presets.items() %}
+          <button type="button"
+                  class="preset-btn {{ 'active' if eq_preset_active == p else '' }}"
+                  onclick="document.getElementById('eq-ini').value='{{ p_ini }}'; document.getElementById('eq-fim').value='{{ p_fim }}'; htmx.trigger('#rel-eq-form', 'change');">
+            {{ p }}
+          </button>
+        {% endfor %}
+      </div>
+      <span id="eq-spin" class="htmx-indicator"><span class="spinner"></span></span>
+    </form>
+  </div>
+
+  <div class="grid-2col" style="margin-bottom: 16px;">
+    <div>
+      <h4 class="sub-title">Volume por Responsável</h4>
+      {{ chart_vol_resp | safe }}
+    </div>
+    <div>
+      <h4 class="sub-title">Atrasos por Responsável</h4>
+      {{ chart_atr_resp | safe }}
+    </div>
+  </div>
+
+  <h4 class="sub-title">Detalhamento por Equipe</h4>
+  {% if equipe_rows %}
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Responsável</th>
+            <th>Total na Tela</th>
+            <th>Em Elaboração</th>
+            <th>Aprovadas (Com 8 Dias)</th>
+            <th>Aprovadas (&lt; 8 Dias)</th>
+            <th>Caixa de Urgência</th>
+            <th>Demanda do Dia</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in equipe_rows %}
+            <tr>
+              <td>{{ r.responsavel }}</td>
+              <td>{{ r.total }}</td>
+              <td>{{ r.em_elaboracao }}</td>
+              <td>{{ r.alertas }}</td>
+              <td>{{ r.atrasadas }}</td>
+              <td>{{ r.urgencia }}</td>
+              <td>{{ r.critico }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="alert alert-info">Sem registros de equipe para este filtro.</div>
+  {% endif %}
+</div>
+

@@ -31,13 +31,11 @@ def build_server_package():
     # 2. Arquivos de Código e Configuração (SEM nenhum arquivo de banco de dados)
     essential_files = [
         '.env',
-        'dashboard.py',
         'extrator_demanda.py',
         'auditor_status.py',
         'db_manager.py',
-        'ccp_ui.py',
         'requirements.txt',
-        'Iniciar_CCP_Servidor.bat',
+        'Iniciar_CCP_Web_Servidor.bat',
         'Executar_Auditor_Manual.bat'
     ]
 
@@ -49,7 +47,7 @@ def build_server_package():
             print(f" [OK] {f}")
 
     # 3. Copiar pastas modulares (apenas as necessárias para rodar)
-    essential_folders = ['components', 'views', '.streamlit']
+    essential_folders = ['web', 'views']
     for folder in essential_folders:
         src = os.path.join(root_dir, folder)
         if os.path.exists(src):

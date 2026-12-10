@@ -1,0 +1,20 @@
+<div class="kpi-grid-8">
+  {% for card in cards %}
+  <div class="kpi-col">
+    <div class="premium-card {{ card.accent_cls }}">
+      <div class="premium-card-head">
+        <div class="premium-card-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none">{{ card.icon | safe }}</svg>
+        </div>
+        <span class="premium-card-title">{{ card.title }}</span>
+      </div>
+      <div class="premium-card-value">{{ card.value }}</div>
+    </div>
+    <button type="button" class="kpi-action-btn"
+      hx-get="/partials/kpi-modal/{{ card.slug }}{{ kpi_query | default('') }}" hx-target="#modal-body"
+      hx-indicator="#tab-spinner">
+      {{ card.btn_label }}
+    </button>
+  </div>
+  {% endfor %}
+</div>

@@ -1,0 +1,110 @@
+<div class="panel">
+  <h3 class="sub-title">👥 Gestão de Usuários</h3>
+
+  {% if msg_ok %}<div class="alert alert-ok">{{ msg_ok }}</div>{% endif %}
+  {% if msg_err %}<div class="alert alert-err">{{ msg_err }}</div>{% endif %}
+
+  <div class="subtabs">
+    <button type="button"
+            class="subtab-btn {{ 'active' if active_subtab != 'novo' else '' }}"
+            onclick="document.getElementById('cfg-tab-lista').classList.remove('hidden-pane'); document.getElementById('cfg-tab-novo').classList.add('hidden-pane'); this.classList.add('active'); this.nextElementSibling.classList.remove('active');">
+      📋 Lista Registrada
+    </button>
+    <button type="button"
+            class="subtab-btn {{ 'active' if active_subtab == 'novo' else '' }}"
+            onclick="document.getElementById('cfg-tab-lista').classList.add('hidden-pane'); document.getElementById('cfg-tab-novo').classList.remove('hidden-pane'); this.classList.add('active'); this.previousElementSibling.classList.remove('active');">
+      ➕ Novo Cadastro
+    </button>
+  </div>
+
+  <div id="cfg-tab-lista" class="{{ 'hidden-pane' if active_subtab == 'novo' else '' }}">
+    <div style="margin-bottom: 10px;">
+      <input type="text"
+             name="q"
+             class="input"
+             placeholder="Nome ou Matrícula"
+             value="{{ q | default('') }}"
+             hx-get="/partials/config/usuarios"
+             hx-target="#config-usuarios-box"
+             hx-trigger="keyup changed delay:200ms"
+             hx-indicator="#usr-spin">
+      <span id="usr-spin" class="htmx-indicator"><span class="spinner"></span> Buscando...</span>
+    </div>
+
+    {% if usuarios %}
+      <div class="user-list-scroll">
+        {% for u in usuarios %}
+          <div class="user-row-card">
+            <div>
+              <div class="user-name">{{ u.nome }}</div>
+              <div class="user-meta">ID: {{ u.matricula }}{% if u.email %} • {{ u.email }}{% endif %}</div>
+            </div>
+
+            <div class="badge-nivel {{ u.badge_cls }}">{{ u.nivel }}</div>
+
+            <button type="button"
+                    class="btn-icon"
+                    title="Editar Nível e E-mail"
+                    hx-get="/partials/config/usuarios/{{ u.matricula }}/edit"
+                    hx-target="#modal-body">
+              ✏️
+            </button>
+
+            <button type="button"
+                    class="btn-icon"
+                    title="Resetar Senha para 12345"
+                    hx-post="/partials/config/usuarios/{{ u.matricula }}/reset"
+                    hx-target="#config-usuarios-box"
+                    hx-confirm="Resetar a senha de {{ u.nome }} para 12345?">
+              🔑
+            </button>
+
+            {% if u.matricula != current_matricula %}
+              <button type="button"
+                      class="btn-icon"
+                      title="Remover Usuário"
+                      hx-post="/partials/config/usuarios/{{ u.matricula }}/delete"
+                      hx-target="#config-usuarios-box"
+                      hx-confirm="Confirma remover o usuário {{ u.nome }} ({{ u.matricula }})?">
+                🗑️
+              </button>
+            {% else %}
+              <span></span>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="alert alert-warn">Nenhum usuário encontrado.</div>
+    {% endif %}
+  </div>
+
+  <div id="cfg-tab-novo" class="{{ '' if active_subtab == 'novo' else 'hidden-pane' }}">
+    <form hx-post="/partials/config/usuarios/create" hx-target="#config-usuarios-box">
+      <h4 class="sub-title">Detalhes do Novo Acesso</h4>
+      <div style="margin-bottom: 10px;">
+        <label class="field-label">Matrícula (ex: c000000)</label>
+        <input name="matricula" type="text" class="input" required>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label class="field-label">Nome Completo</label>
+        <input name="nome" type="text" class="input" required>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label class="field-label">E-mail Corporativo (ex: nome.sobrenome@cemig.com.br)</label>
+        <input name="email" type="email" class="input">
+      </div>
+      <div style="margin-bottom: 14px;">
+        <label class="field-label">Nível de Acesso</label>
+        <select name="nivel" class="select">
+          <option value="Usuario">Usuario</option>
+          <option value="SubGerencial">SubGerencial</option>
+          <option value="Gerencial">Gerencial</option>
+          <option value="ADM">ADM</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width: 100%;">✨ Criar Usuário Vanguard</button>
+    </form>
+  </div>
+</div>
+

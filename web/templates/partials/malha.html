@@ -1,0 +1,25 @@
+<div>
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+    <h2 class="section-title" style="margin: 0;">Análise Consolidada por Malha</h2>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span class="field-label" style="margin: 0;">Período:</span>
+      <div class="preset-group">
+        {% for p in ["8D", "9D", "10D", "11D", "TODOS"] %}
+          <button type="button"
+                  class="preset-btn {{ 'active' if p == periodo_atual else '' }}"
+                  hx-get="/partials/malha/dados?periodo={{ p }}"
+                  hx-target="#malha-dados"
+                  hx-indicator="#malha-spin"
+                  onclick="this.parentElement.querySelectorAll('.preset-btn').forEach(function(b){b.classList.remove('active');}); this.classList.add('active');">
+            {{ p }}
+          </button>
+        {% endfor %}
+      </div>
+      <span id="malha-spin" class="htmx-indicator"><span class="spinner"></span></span>
+    </div>
+  </div>
+
+  <div id="malha-dados">
+    {% include "partials/malha_dados.html" %}
+  </div>
+</div>

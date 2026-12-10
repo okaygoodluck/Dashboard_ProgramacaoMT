@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="ccp-shell">
+  <header class="ccp-header">
+    <div>
+      <h1 class="ccp-title">CENTRO DE CONTROLE DA PROGRAMAÇÃO</h1>
+      <div class="ccp-subtitle-user">{{ user.nome }} ({{ user.matricula }}) • {{ user.nivel }}</div>
+    </div>
+
+    <div class="ccp-header-right">
+      <form method="post" action="/logout" style="margin: 0;">
+        <button type="submit" class="btn-header-logout" title="Encerrar sessão de usuário">🚪 Sair</button>
+      </form>
+      <button type="button" class="btn-square" title="Atualizar dados agora (limpar cache e recarregar)"
+        hx-post="/refresh" hx-target="#kpis-container" hx-indicator="#hdr-spin">
+        🔄
+      </button>
+      <span id="hdr-spin" class="htmx-indicator"><span class="spinner"></span></span>
+      <div class="last-update-box">
+        <div class="last-update-label">Última Atualização</div>
+        <div class="last-update-val">
+          <span class="pulse-dot"></span>
+          <span id="last-update-txt">{{ data_extracao_str }}</span>
+        </div>
+      </div>
+      <div class="clock-box">
+        <span id="digital-clock">--:--:--</span>
+      </div>
+    </div>
+  </header>
+
+  {% if offline_error %}
+  <div class="panel">
+    <div class="alert alert-err">⚠️ <strong>Não foi possível conectar ao banco de dados na rede corporativa.</strong>
+    </div>
+    <div class="alert alert-info">
+      <strong>Orientações para acesso em Home Office:</strong>
+      <ol style="margin: 6px 0 0 18px; padding: 0;">
+        <li>Certifique-se de que o seu computador está conectado à <strong>VPN da Cemig</strong>.</li>
+        <li>Caso tenha acabado de conectar à VPN, aguarde alguns segundos para o Windows reconhecer o servidor.</li>
+        <li>Clique no botão abaixo para restabelecer a conexão com a base oficial.</li>
+      </ol>
+    </div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <a href="/" class="btn btn-primary" style="text-decoration: none;">🔄 Tentar Reconectar Agora</a>
+      {% if can_run_extractor %}
+      <button type="button" class="btn" hx-post="/run-extractor" hx-target="#extrator-msg" hx-indicator="#ext-spin">
+        Executar Extrator Servidor
+      </button>
+      <span id="ext-spin" class="htmx-indicator"><span class="spinner"></span> Executando extrator...</span>
+      {% endif %}
+    </div>
+    <div id="extrator-msg" style="margin-top: 12px;"></div>
+  </div>
+  {% else %}
+  <div id="kpis-container" hx-get="/partials/kpis" hx-trigger="every 600s" hx-swap="innerHTML">
+    {% include "partials/kpis_bar.html" %}
+  </div>
+
+  <nav class="nav-segmented" aria-label="Navegação Principal">
+    {% for key, label in tabs %}
+    <button type="button" class="nav-tab {{ 'active' if key == active_tab else '' }}" hx-get="/tabs/{{ key }}"
+      hx-target="#tab-content" hx-indicator="#tab-spinner"
+      onclick="document.querySelectorAll('.nav-tab').forEach(function(b){b.classList.remove('active');}); this.classList.add('active');">
+      {{ label }}
+    </button>
+    {% endfor %}
+  </nav>
+
+  <div style="display: flex; align-items: center; gap: 8px; min-height: 18px;">
+    <span id="tab-spinner" class="htmx-indicator"><span class="spinner"></span> Carregando aba...</span>
+  </div>
+  <hr class="divider">
+
+  <main id="tab-content" hx-get="/tabs/{{ active_tab }}" hx-trigger="load" hx-indicator="#tab-spinner">
+    <div class="panel">Carregando módulo...</div>
+  </main>
+  {% endif %}
+</div>
+
+<dialog id="ccp-modal" class="ccp-modal">
+  <div class="modal-header">
+    <strong id="modal-title">📋 Detalhamento</strong>
+    <button type="button" class="btn-icon" onclick="document.getElementById('ccp-modal').close()">✕</button>
+  </div>
+  <div id="modal-body" class="modal-body"></div>
+</dialog>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% if table.rows %}
+  {% if table.total_count > table.rows | length %}
+    <div style="font-size: 0.78rem; color: #94a3b8; margin-bottom: 6px;">
+      Exibindo os primeiros {{ table.rows | length }} de {{ table.total_count }} registros. Use os filtros para refinar.
+    </div>
+  {% else %}
+    <div style="font-size: 0.78rem; color: #94a3b8; margin-bottom: 6px;">
+      Total: {{ table.total_count }} registros.
+    </div>
+  {% endif %}
+  <div class="data-table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          {% for col in table.columns %}
+            <th>{{ col }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in table.rows %}
+          <tr class="{{ r.row_class }}">
+            {% for cell in r.cells %}
+              <td class="{{ cell.cls }}">{{ cell.val }}</td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="alert alert-info">Nenhum registro encontrado para os filtros selecionados.</div>
+{% endif %}
+

@@ -1,0 +1,72 @@
+<div class="panel">
+  <h3 class="sub-title">🗺️ Escala de Regiões (4 Slots)</h3>
+
+  {% if msg_ok %}<div class="alert alert-ok">{{ msg_ok }}</div>{% endif %}
+  {% if msg_err %}<div class="alert alert-err">{{ msg_err }}</div>{% endif %}
+  {% if msg_info %}<div class="alert alert-info">{{ msg_info }}</div>{% endif %}
+
+  <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px;">
+    <button type="button"
+            class="btn btn-primary"
+            hx-post="/partials/config/escala/save"
+            hx-target="#config-escala-box"
+            hx-indicator="#esc-spin">
+      💾 Salvar
+    </button>
+    <button type="button"
+            class="btn"
+            hx-post="/partials/config/escala/reload"
+            hx-target="#config-escala-box"
+            hx-indicator="#esc-spin">
+      🔄 Recarregar
+    </button>
+    <input type="text"
+           name="q"
+           class="input"
+           style="flex: 1; min-width: 150px;"
+           placeholder="Filtrar técnico..."
+           value="{{ q | default('') }}"
+           hx-get="/partials/config/escala"
+           hx-target="#config-escala-box"
+           hx-trigger="keyup changed delay:200ms"
+           hx-indicator="#esc-spin">
+    <span id="esc-spin" class="htmx-indicator"><span class="spinner"></span></span>
+  </div>
+
+  <div style="font-size: 0.82rem; margin-bottom: 10px;">
+    <strong>Total:</strong> {{ total_regioes }} &nbsp;|&nbsp;
+    <strong>Atribuídas:</strong> {{ total_ocupadas }} &nbsp;|&nbsp;
+    {% if regioes_livres %}
+      <span style="color: #ef4444; font-weight: 700;">
+        ⚠️ {{ regioes_livres | length }} Livres ({{ regioes_livres[:4] | join(', ') }}{% if regioes_livres | length > 4 %}...{% endif %})
+      </span>
+    {% else %}
+      <span style="color: #10b981; font-weight: 700;">✅ 100% Atribuídas</span>
+    {% endif %}
+  </div>
+
+  {% if tecnicos %}
+    <div class="slots-grid-2">
+      {% for tec in tecnicos %}
+        <div class="tec-slot-card">
+          <div class="tec-slot-name" title="{{ tec.nome_completo }} ({{ tec.matricula }})">{{ tec.nome_disp }}</div>
+          {% for i in range(4) %}
+            <input type="text"
+                   maxlength="4"
+                   class="slot-input"
+                   placeholder="—"
+                   name="valor"
+                   value="{{ '' if tec.slots[i] == '—' else tec.slots[i] }}"
+                   hx-post="/partials/config/escala/slot"
+                   hx-trigger="change"
+                   hx-target="#config-escala-box"
+                   hx-vals='{"matricula": "{{ tec.matricula }}", "slot_idx": {{ i }}, "q": "{{ q | default('') }}"}'>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="alert alert-info">Nenhum técnico encontrado para o filtro digitado.</div>
+  {% endif %}
+</div>
+

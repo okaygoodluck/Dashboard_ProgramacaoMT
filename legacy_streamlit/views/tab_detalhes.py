@@ -97,7 +97,7 @@ def render_tab_detalhes(df_filtered, col_situacao, period_presets=None):
 
     df_detalhe_view = df_filtered.copy()
 
-    col_f1, col_f2, col_f_per, col_f3 = st.columns([1.3, 2.0, 2.2, 2.2])
+    col_f1, col_f2, col_f_reg, col_f_per, col_f3 = st.columns([1.2, 1.8, 1.3, 2.0, 2.0])
     
     with col_f1:
         opcoes_sit = ['Aprovada', 'Em Elaboração']
@@ -116,6 +116,14 @@ def render_tab_detalhes(df_filtered, col_situacao, period_presets=None):
             default=opcoes_prazo,
             key="filtro_detalhes_prazo"
         )
+
+    with col_f_reg:
+        col_reg_det = 'Ref_Regiao' if 'Ref_Regiao' in df_detalhe_view.columns else ('Região' if 'Região' in df_detalhe_view.columns else None)
+        if col_reg_det:
+            opcoes_reg_det = ["Todas"] + sorted([str(x).strip() for x in df_detalhe_view[col_reg_det].dropna().unique() if str(x).strip() and str(x).strip().lower() != 'nan'])
+        else:
+            opcoes_reg_det = ["Todas"]
+        filtro_reg_det = st.selectbox("Região:", options=opcoes_reg_det, key="filtro_detalhes_regiao")
 
     with col_f_per:
         st.markdown("<div style='font-size:0.875rem; font-weight:400; margin-bottom:4px;'>Período</div>", unsafe_allow_html=True)
@@ -143,6 +151,10 @@ def render_tab_detalhes(df_filtered, col_situacao, period_presets=None):
     if filtro_prazo is not None:
         mask_prazo = df_detalhe_view['Status_Prazo'].isin(filtro_prazo)
         df_detalhe_view = df_detalhe_view[mask_prazo]
+
+    # 2.5 Filtro por Região
+    if col_reg_det and filtro_reg_det != "Todas":
+        df_detalhe_view = df_detalhe_view[df_detalhe_view[col_reg_det].astype(str).str.strip() == filtro_reg_det]
 
     # 3. Busca Global (segura contra caracteres especiais regex)
     if termo_busca:

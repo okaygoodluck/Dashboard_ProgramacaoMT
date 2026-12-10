@@ -1,0 +1,16 @@
+<div>
+  <h2 class="section-title">⚙️ Configurações Administrativas</h2>
+  <div class="grid-2col">
+    <div id="config-usuarios-box"
+         hx-get="/partials/config/usuarios"
+         hx-trigger="load">
+      <div class="panel">Carregando gestão de usuários...</div>
+    </div>
+
+    <div id="config-escala-box"
+         hx-get="/partials/config/escala"
+         hx-trigger="load">
+      <div class="panel">Carregando escala de regiões...</div>
+    </div>
+  </div>
+</div>
