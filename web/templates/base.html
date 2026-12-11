@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ title | default("Centro de Controle da Programação") }}</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/ccp.css?v=3">
+  <link rel="stylesheet" href="/static/ccp.css?v=4">
   <script src="/static/htmx.min.js"></script>
   <script src="/plotly.min.js"></script>
 </head>
@@ -51,15 +51,15 @@
       setInterval(tickClock, 1000);
       tickClock();
 
-      document.addEventListener("click", function(e) {
-        document.querySelectorAll("details.multi-dd[open]").forEach(function(dd) {
+      document.addEventListener("click", function (e) {
+        document.querySelectorAll("details.multi-dd[open]").forEach(function (dd) {
           if (!dd.contains(e.target)) {
             dd.removeAttribute("open");
           }
         });
       });
 
-      document.body.addEventListener("ccpRefreshed", function() {
+      document.body.addEventListener("ccpRefreshed", function () {
         var detForm = document.getElementById("detalhes-filter-form");
         if (detForm) { htmx.trigger(detForm, "change"); return; }
         var regForm = document.getElementById("regiao-peso-form");

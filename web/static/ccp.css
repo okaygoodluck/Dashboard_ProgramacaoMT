@@ -1146,3 +1146,14 @@ details.multi-dd[open] .multi-dd-caret {
   cursor: pointer;
   flex-shrink: 0;
 }
+
+/* --- Plotly Defensivo em Swaps HTMX --- */
+.js-plotly-plot .plotly .modebar {
+  display: none !important;
+}
+
+.plotly-graph-div {
+  width: 100%;
+  position: relative;
+  z-index: 1;
+}

@@ -1,4 +1,5 @@
 import json
+import uuid
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -23,7 +24,7 @@ def _to_html(fig: go.Figure, div_id: str | None = None) -> str:
         full_html=False,
         include_plotlyjs=False,
         div_id=div_id,
-        config={"displaylogo": False, "responsive": True},
+        config={"displaylogo": False, "displayModeBar": False, "responsive": True},
     )
 
 
@@ -256,27 +257,32 @@ def chart_performance_tecnico(df_perf: pd.DataFrame, resp_d1: str) -> str:
     layout["legend"] = dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
     fig.update_layout(**layout)
 
-    div_id = "perf-tecnico-plot"
+    div_id = f"perf-tecnico-{uuid.uuid4().hex[:10]}"
     html = _to_html(fig, div_id=div_id)
     resp_js = json.dumps(resp_d1)
     hook_js = f"""
 <script>
 (function() {{
-  var el = document.getElementById("{div_id}");
-  if (el && el.on) {{
-    el.on("plotly_click", function(data) {{
-      if (!data || !data.points || !data.points.length) return;
-      var pt = data.points[0];
-      var dt = pt.x;
-      var serie = pt.customdata || (pt.data && pt.data.name) || "Aprovadas no dia";
-      if (window.htmx) {{
-        htmx.ajax("GET", "/partials/relatorios/drilldown?resp=" + encodeURIComponent({resp_js}) + "&data=" + encodeURIComponent(dt) + "&serie=" + encodeURIComponent(serie), {{
-          target: "#perf-drilldown",
-          swap: "innerHTML"
-        }});
-      }}
-    }});
+  function bindPlotClick(tries) {{
+    var el = document.getElementById("{div_id}");
+    if (el && typeof el.on === "function") {{
+      el.on("plotly_click", function(data) {{
+        if (!data || !data.points || !data.points.length) return;
+        var pt = data.points[0];
+        var dt = pt.x;
+        var serie = pt.customdata || (pt.data && pt.data.name) || "Aprovadas no dia";
+        if (window.htmx) {{
+          htmx.ajax("GET", "/partials/relatorios/drilldown?resp=" + encodeURIComponent({resp_js}) + "&data=" + encodeURIComponent(dt) + "&serie=" + encodeURIComponent(serie), {{
+            target: "#perf-drilldown",
+            swap: "innerHTML"
+          }});
+        }}
+      }});
+    }} else if (tries > 0) {{
+      setTimeout(function() {{ bindPlotClick(tries - 1); }}, 60);
+    }}
   }}
+  bindPlotClick(15);
 }})();
 </script>
 """
