@@ -5,6 +5,10 @@ import numpy as np
 import os
 import sys
 import re
+import shutil
+import tempfile
+import threading
+import time
 from typing import Any
 
 try:
@@ -59,8 +63,8 @@ desativar_modo_edicao_rapida()
 
 
 FERIADOS_BASE = [
-    "2026-01-01", "2026-04-03", "2026-04-21", "2026-05-01", "2026-06-04", "2026-08-15", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-15", "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-25",
-    "2027-01-01", "2027-02-08", "2027-02-09", "2027-02-10", "2027-03-26", "2027-04-21", "2027-05-01", "2027-05-27", "2027-08-15", "2027-09-07", "2027-10-12", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-08", "2027-12-25", "2027-12-31"
+    "2026-01-01", "2026-04-03", "2026-04-21", "2026-05-01", "2026-06-04", "2026-08-15", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-15", "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-24", "2026-12-25",
+    "2027-01-01", "2027-02-08", "2027-02-09", "2027-02-10", "2027-03-26", "2027-04-21", "2027-05-01", "2027-05-27", "2027-08-15", "2027-09-07", "2027-10-12", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-08", "2027-12-24", "2027-12-25", "2027-12-31"
 ]
 
 def get_agora_br():
@@ -392,14 +396,48 @@ def publicar_db_rede(retries=3, delay_seconds=2):
 
     return sucesso_local or sucesso_rede
 
+_NET_CACHE_LOCK = threading.Lock()
+_NET_CACHE_META: dict[str, dict[str, Any]] = {}
+
+
+def _get_local_network_cache(network_path: str, cache_name: str, ttl: float = 60.0) -> str:
+    """Mantém réplica local em %TEMP% de bancos da rede para eliminar latência SMB em leituras."""
+    local_file = os.path.join(tempfile.gettempdir(), cache_name)
+    with _NET_CACHE_LOCK:
+        now = time.monotonic()
+        meta = _NET_CACHE_META.get(cache_name)
+        if meta and os.path.exists(local_file) and (now - meta.get("checked_at", 0.0)) < ttl:
+            return local_file
+        try:
+            src_mtime = os.path.getmtime(network_path)
+            if meta and os.path.exists(local_file) and src_mtime == meta.get("mtime"):
+                meta["checked_at"] = now
+                return local_file
+            tmp_file = f"{local_file}.{os.getpid()}.tmp"
+            shutil.copy2(network_path, tmp_file)
+            try:
+                os.replace(tmp_file, local_file)
+            except OSError:
+                shutil.copy2(tmp_file, local_file)
+                if os.path.exists(tmp_file):
+                    os.remove(tmp_file)
+            _NET_CACHE_META[cache_name] = {"mtime": src_mtime, "checked_at": now}
+            return local_file
+        except Exception:
+            if os.path.exists(local_file):
+                return local_file
+            return network_path
+
+
 def get_connection_read():
     """Conexão resiliente para leitura de dados de demanda (Prioriza Rede com Fallback Local, ou Local no Servidor)."""
     path = get_data_db_path()
     
-    # 1. Se for banco de rede, tenta URI modo leitura-apenas (evita locks de concorrência)
+    # 1. Se for banco de rede, usa cache local em %TEMP% + URI modo leitura-apenas
     if path and _is_network_path(path):
         try:
-            uri = _build_sqlite_ro_uri(path)
+            cached_path = _get_local_network_cache(path, "ccp_data_ro_cache.db")
+            uri = _build_sqlite_ro_uri(cached_path)
             return sqlite3.connect(uri, uri=True, timeout=15)
         except Exception:
             pass
@@ -438,10 +476,11 @@ def get_connection_config(*args, **kwargs):
 
     path = get_app_db_path()
     
-    # 1. Se for leitura e for caminho de rede, tenta primeiro o modo leitura URI (evita lock de arquivo)
+    # 1. Se for leitura e for caminho de rede, usa cache local em %TEMP% + URI modo leitura
     if read_only and path and _is_network_path(path):
         try:
-            uri = _build_sqlite_ro_uri(path)
+            cached_path = _get_local_network_cache(path, "ccp_app_ro_cache.db")
+            uri = _build_sqlite_ro_uri(cached_path)
             return sqlite3.connect(uri, uri=True, timeout=15)
         except Exception:
             pass
@@ -782,7 +821,7 @@ def carregar_conjuntos_restritos():
         print(f"[CONJUNTOS RESTRITOS] Erro ao carregar planilhas: {e}")
         return ConjuntosRestritosResult({}, set(), {})
 
-def obter_status_restricao_alimentador(alim, polo_ou_regiao=None):
+def obter_status_restricao_alimentador(alim, polo_ou_regiao=None, conjuntos_res=None):
     """
     Retorna o status de restrição do alimentador:
     - 'RESTRITO': se pertence exclusivamente a conjunto(s) com restrição de DEC.
@@ -791,7 +830,7 @@ def obter_status_restricao_alimentador(alim, polo_ou_regiao=None):
     """
     if not alim or pd.isna(alim):
         return "—"
-    res = carregar_conjuntos_restritos()
+    res = conjuntos_res if conjuntos_res is not None else carregar_conjuntos_restritos()
     map_alim_to_sigla, set_conj_restritos, _ = res
     if not set_conj_restritos or not map_alim_to_sigla:
         return "—"
@@ -2591,6 +2630,7 @@ def registrar_eventos_diarios(df_antigo, df_novo):
                     df_t.rename(columns={col: 'Situacao_Norm'}, inplace=True)
             if 'Solicitacao_ID' in df_t.columns:
                 df_t['Solicitacao_ID'] = df_t['Solicitacao_ID'].astype(str).str.strip().str.lstrip('0')
+                df_t.drop_duplicates(subset=['Solicitacao_ID'], keep='first', inplace=True)
         
         antigas_dict = df_antigo_copy.set_index('Solicitacao_ID').to_dict('index') if 'Solicitacao_ID' in df_antigo_copy.columns else {}
         novas_dict = df_novo_copy.set_index('Solicitacao_ID').to_dict('index') if 'Solicitacao_ID' in df_novo_copy.columns else {}
@@ -2732,8 +2772,8 @@ def get_performance_d1(nome_responsavel, data_inicio=None, data_fim=None):
     if data_inicio is None:
         data_inicio = (datetime.date.today() - datetime.timedelta(days=15)).strftime('%Y-%m-%d')
         
-    conn_app = get_connection_config()
-    conn_data = get_connection_read()
+    conn_app = get_connection_config(read_only=True)
+    conn_data = None
     try:
         cursor = conn_app.cursor()
         cursor.execute("SELECT matricula FROM usuarios WHERE nome = ?", (nome_responsavel,))
@@ -2991,6 +3031,10 @@ def get_resumo_produtividade_retencao_tecnico(
         'media_novas': 0.0,
         'total_condis': 0,
         'media_condis': 0.0,
+        'total_reprovadas': 0,
+        'media_reprovadas': 0.0,
+        'media_saida_total': 0.0,
+        'score_produtividade': None,
         'media_em_elaboracao': 0.0,
         'media_elaboradas': 0.0,
         'qtd_atual_em_elaboracao': 0,
@@ -3056,6 +3100,7 @@ def get_resumo_produtividade_retencao_tecnico(
 
                     novas_s = pd.to_numeric(df_du['Novas'], errors='coerce').fillna(0) if 'Novas' in df_du.columns else pd.Series(0, index=df_du.index)
                     condis_s = pd.to_numeric(df_du.get('Enviadas_Condis', 0), errors='coerce').fillna(0)
+                    reprov_s = pd.to_numeric(df_du.get('Reprovadas', 0), errors='coerce').fillna(0)
                     pend_ant_s = pd.to_numeric(df_du.get('Pendentes_Dias_Anteriores', 0), errors='coerce').fillna(0)
                     pend_dia_s = pd.to_numeric(df_du.get('Pendentes_Iniciadas_Dia', 0), errors='coerce').fillna(0)
                     elab_mais2_s = pd.to_numeric(df_du.get('Elaboradas_Mais_2_Dias', 0), errors='coerce').fillna(0)
@@ -3068,6 +3113,17 @@ def get_resumo_produtividade_retencao_tecnico(
                     resultado_vazio['media_novas'] = round(float(novas_s.mean()), 2)
                     resultado_vazio['total_condis'] = int(condis_s.sum())
                     resultado_vazio['media_condis'] = round(float(condis_s.mean()), 2)
+                    resultado_vazio['total_reprovadas'] = int(reprov_s.sum())
+                    resultado_vazio['media_reprovadas'] = round(float(reprov_s.mean()), 2)
+                    resultado_vazio['media_saida_total'] = round(
+                        resultado_vazio['media_condis'] + resultado_vazio['media_reprovadas'], 2
+                    )
+                    if resultado_vazio['media_novas'] > 0:
+                        resultado_vazio['score_produtividade'] = round(
+                            (resultado_vazio['media_saida_total'] / resultado_vazio['media_novas']) * 100.0, 1
+                        )
+                    elif resultado_vazio['media_saida_total'] == 0:
+                        resultado_vazio['score_produtividade'] = 0.0
                     resultado_vazio['media_em_elaboracao'] = round(float(em_elab_s.mean()), 2)
                     resultado_vazio['media_elaboradas'] = round(float(elab_s.mean()), 2)
 
@@ -3333,7 +3389,7 @@ def get_fluxo_diario_novas_tratadas(data_inicio=None, data_fim=None, regiao=None
     if data_inicio is None:
         data_inicio = (datetime.date.today() - datetime.timedelta(days=15)).strftime('%Y-%m-%d')
         
-    conn_app = get_connection_config()
+    conn_app = get_connection_config(read_only=True)
     try:
         query = """
             SELECT 
@@ -3397,7 +3453,7 @@ def get_rank_saldo_regioes(data_inicio=None, data_fim=None, responsavel=None):
     if data_inicio is None:
         data_inicio = (datetime.date.today() - datetime.timedelta(days=15)).strftime('%Y-%m-%d')
         
-    conn_app = get_connection_config()
+    conn_app = get_connection_config(read_only=True)
     try:
         query = """
             SELECT 
@@ -3435,6 +3491,9 @@ def get_rank_saldo_regioes(data_inicio=None, data_fim=None, responsavel=None):
 
 def limpar_cache_dados():
     """Limpa o cache do Streamlit para forçar a re-leitura de dados novos."""
+    with _NET_CACHE_LOCK:
+        for meta in _NET_CACHE_META.values():
+            meta["checked_at"] = 0.0
     try:
         if hasattr(st, "cache_data") and hasattr(st.cache_data, "clear"):
             st.cache_data.clear()
@@ -3447,7 +3506,7 @@ def get_detalhe_drilldown_performance(resp_nome, data_str, nome_serie):
     Retorna DataFrame com as solicitações e regiões para o drill-down do gráfico de performance:
     Colunas: ['Solicitação', 'Região', 'Situação', 'Data de Início']
     """
-    conn_app = get_connection_config()
+    conn_app = get_connection_config(read_only=True)
     conn_data = get_connection_read()
     try:
         cursor = conn_app.cursor()

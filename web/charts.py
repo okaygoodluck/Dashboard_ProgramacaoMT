@@ -16,6 +16,7 @@ def _base_layout(height: int = 320, title: str | None = None, margin: dict | Non
         margin=margin or dict(l=12, r=12, t=36 if title else 18, b=36),
         xaxis=dict(gridcolor="rgba(255,255,255,0.06)", zeroline=False),
         yaxis=dict(gridcolor="rgba(255,255,255,0.08)", zeroline=False),
+        hoverlabel=dict(bgcolor="#1e293b", bordercolor="#334155", font=dict(color="#f8fafc", size=12)),
     )
 
 
@@ -228,7 +229,7 @@ def chart_performance_tecnico(df_perf: pd.DataFrame, resp_d1: str) -> str:
         )
         series_defs.extend([
             ("Elaboradas/Em analise (+2 dias)", "Elaboradas_Mais_2_Dias", "#334155"),
-            ("Elaboradas/Em analise (Hoje e ontem)", "Elaboradas_Hoje_Ontem", "rgb(255, 128, 64)"),
+            ("Elaboradas/Em analise (Hoje e ontem)", "Elaboradas_Hoje_Ontem", "#9333ea"),
             ("Enviadas ao Condis", "Condis_Ou_Legado", "#10b981"),
             ("Reprovadas/Canceladas", "Reprovadas", "#f97316"),
         ])
@@ -293,11 +294,19 @@ def chart_produtividade_media(resumo_prod: dict) -> str:
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
-            x=["Aprovadas no dia", "Enviadas ao CONDIS"],
-            y=[resumo_prod.get("media_novas", 0.0), resumo_prod["media_condis"]],
+            x=["Aprovadas no dia", "Enviadas ao CONDIS", "Reprovadas/Canceladas"],
+            y=[
+                resumo_prod.get("media_novas", 0.0),
+                resumo_prod["media_condis"],
+                resumo_prod.get("media_reprovadas", 0.0),
+            ],
             name="Fluxo Médio (/dia útil)",
-            marker_color=["#3b82f6", "#10b981"],
-            text=[f"{resumo_prod.get('media_novas', 0.0):.1f}", f"{resumo_prod['media_condis']:.1f}"],
+            marker_color=["#3b82f6", "#10b981", "#f97316"],
+            text=[
+                f"{resumo_prod.get('media_novas', 0.0):.1f}",
+                f"{resumo_prod['media_condis']:.1f}",
+                f"{resumo_prod.get('media_reprovadas', 0.0):.1f}",
+            ],
             textposition="outside",
         )
     )
@@ -306,7 +315,7 @@ def chart_produtividade_media(resumo_prod: dict) -> str:
             x=["Em Elaboração", "Elaboradas / Em Análise"],
             y=[resumo_prod["media_em_elaboracao"], resumo_prod["media_elaboradas"]],
             name="Estoque Médio Retido (/dia útil)",
-            marker_color=["#eab308", "#f97316"],
+            marker_color=["#eab308", "#9333ea"],
             text=[f"{resumo_prod['media_em_elaboracao']:.1f}", f"{resumo_prod['media_elaboradas']:.1f}"],
             textposition="outside",
         )
@@ -314,6 +323,7 @@ def chart_produtividade_media(resumo_prod: dict) -> str:
     max_bar = max([
         resumo_prod.get("media_novas", 0.0),
         resumo_prod["media_condis"],
+        resumo_prod.get("media_reprovadas", 0.0),
         resumo_prod["media_em_elaboracao"],
         resumo_prod["media_elaboradas"],
         1.0,
@@ -323,7 +333,13 @@ def chart_produtividade_media(resumo_prod: dict) -> str:
     layout["showlegend"] = False
     layout["xaxis"]["type"] = "category"
     layout["xaxis"]["categoryorder"] = "array"
-    layout["xaxis"]["categoryarray"] = ["Aprovadas no dia", "Enviadas ao CONDIS", "Em Elaboração", "Elaboradas / Em Análise"]
+    layout["xaxis"]["categoryarray"] = [
+        "Aprovadas no dia",
+        "Enviadas ao CONDIS",
+        "Reprovadas/Canceladas",
+        "Em Elaboração",
+        "Elaboradas / Em Análise",
+    ]
     layout["yaxis"]["title"] = "Média de Manobras / Dia Útil"
     layout["yaxis"]["range"] = [0, max_bar * 1.28]
     fig.update_layout(**layout)

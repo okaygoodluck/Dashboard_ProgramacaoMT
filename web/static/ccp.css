@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0b0e14;
   --surface: #131722;
   --surface-2: #1a202c;
@@ -1156,4 +1157,85 @@ details.multi-dd[open] .multi-dd-caret {
   width: 100%;
   position: relative;
   z-index: 1;
+}
+
+/* --- Tema Claro (Light Mode) --- */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --surface-hover: #e2e8f0;
+  --border: rgba(15, 23, 42, 0.10);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #0284c7;
+  --accent-glow: rgba(2, 132, 199, 0.16);
+  --tab-active: #dc2626;
+}
+
+:root[data-theme="light"] .nav-tab.active {
+  color: var(--text);
+}
+
+:root[data-theme="light"] .data-table th {
+  background: var(--surface-2);
+}
+
+:root[data-theme="light"] .row-green {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #065f46;
+}
+
+:root[data-theme="light"] .row-red {
+  background-color: rgba(220, 38, 38, 0.16);
+  color: #991b1b;
+}
+
+:root[data-theme="light"] .row-orange {
+  background-color: rgba(249, 115, 22, 0.18);
+  color: #9a3412;
+}
+
+:root[data-theme="light"] .cal-legend {
+  background: var(--surface-2);
+}
+
+:root[data-theme="light"] .cal-day .cal-legend {
+  background: transparent;
+}
+
+:root[data-theme="light"] .slot-card {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+:root[data-theme="light"] .slot-card.occupied {
+  background: rgba(2, 132, 199, 0.10);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+:root[data-theme="light"] .alert-ok { color: #065f46; }
+:root[data-theme="light"] .alert-warn { color: #92400e; }
+:root[data-theme="light"] .alert-err { color: #991b1b; }
+:root[data-theme="light"] .alert-info { color: #075985; }
+
+:root[data-theme="light"] .login-card {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+:root[data-theme="light"] .btn-header-logout {
+  color: #dc2626;
+}
+
+:root[data-theme="light"] .btn-square:hover {
+  border-color: #059669;
+  color: #059669;
+}
+
+:root[data-theme="light"] .last-update-val {
+  color: #059669;
 }

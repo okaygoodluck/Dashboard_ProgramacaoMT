@@ -60,6 +60,52 @@ def formatar_nome_exibicao(df_usuarios):
             nomes[mat] = pri
     return nomes
 
+def construir_map_slots(df_ativos, df_map_atual):
+    """Constrói o mapeamento inicial de até 4 slots de região por técnico ativo."""
+    map_slots = {}
+    if df_ativos is None or df_ativos.empty:
+        return map_slots
+
+    has_map = df_map_atual is not None and not df_map_atual.empty
+    matriculas_map = (
+        df_map_atual['matricula'].astype(str).str.strip()
+        if has_map
+        else None
+    )
+
+    for _, u in df_ativos.iterrows():
+        mat = str(u['matricula']).strip()
+        if has_map:
+            regs_u = df_map_atual[matriculas_map == mat]['sigla_regiao'].tolist()
+        else:
+            regs_u = []
+        slots = [r for r in regs_u][:4]
+        while len(slots) < 4:
+            slots.append("—")
+        map_slots[mat] = slots
+    return map_slots
+
+
+def garantir_map_slots(session_state_ref, df_ativos=None, df_map_atual=None):
+    """Garante que map_slots exista em session_state, reconstruindo-o do banco se ausente."""
+    map_slots = session_state_ref.get('map_slots')
+    if isinstance(map_slots, dict):
+        return map_slots
+
+    if df_map_atual is None:
+        df_map_atual = db_manager.get_mapeamento_regioes()
+    if df_ativos is None:
+        df_users = db_manager.listar_usuarios()
+        if df_users is not None and not df_users.empty:
+            df_ativos = df_users[~df_users['nome'].str.contains('desligado', case=False, na=False)].copy()
+        else:
+            df_ativos = pd.DataFrame(columns=['matricula', 'nome', 'nivel'])
+
+    map_slots = construir_map_slots(df_ativos, df_map_atual)
+    session_state_ref['map_slots'] = map_slots
+    return map_slots
+
+
 def aplicar_transferencia_slot(map_slots, matricula_alvo, slot_idx_alvo, nova_regiao, session_state_ref=None):
     """
     Atualiza o slot especificado e, caso nova_regiao != "—", desocupa qualquer outro slot
@@ -76,7 +122,12 @@ def aplicar_transferencia_slot(map_slots, matricula_alvo, slot_idx_alvo, nova_re
                         session_state_ref[f"inp_slot_{mat}_{idx}"] = ""
                         session_state_ref[f"sel_slot_{mat}_{idx}"] = "—"
                     desocupados.append((mat, idx))
-                    
+
+    if matricula_alvo not in map_slots or not isinstance(map_slots[matricula_alvo], list):
+        map_slots[matricula_alvo] = ["—"] * max(4, slot_idx_alvo + 1)
+    while len(map_slots[matricula_alvo]) <= slot_idx_alvo:
+        map_slots[matricula_alvo].append("—")
+
     map_slots[matricula_alvo][slot_idx_alvo] = nova_regiao
     if session_state_ref is not None:
         session_state_ref[f"inp_slot_{matricula_alvo}_{slot_idx_alvo}"] = nova_regiao if nova_regiao != "—" else ""
@@ -162,29 +213,27 @@ def render_tab_config():
     map_display_names = formatar_nome_exibicao(df_ativos)
 
     # Inicialização do estado de slots
-    if 'map_slots' not in st.session_state:
-        st.session_state.map_slots = {}
-        for _, u in df_ativos.iterrows():
-            mat = str(u['matricula']).strip()
-            regs_u = df_map_atual[df_map_atual['matricula'] == mat]['sigla_regiao'].tolist()
-            slots = [r for r in regs_u][:4]
-            while len(slots) < 4:
-                slots.append("—")
-            st.session_state.map_slots[mat] = slots
+    map_slots = garantir_map_slots(st.session_state, df_ativos=df_ativos, df_map_atual=df_map_atual)
 
     # Assegura que novos usuários ativos adicionados na sessão estejam presentes em map_slots
+    has_map_atual = df_map_atual is not None and not df_map_atual.empty
+    matriculas_map_atual = (
+        df_map_atual['matricula'].astype(str).str.strip()
+        if has_map_atual
+        else None
+    )
     for _, u in df_ativos.iterrows():
         mat = str(u['matricula']).strip()
-        if mat not in st.session_state.map_slots:
-            regs_u = df_map_atual[df_map_atual['matricula'] == mat]['sigla_regiao'].tolist()
+        if mat not in map_slots:
+            regs_u = df_map_atual[matriculas_map_atual == mat]['sigla_regiao'].tolist() if has_map_atual else []
             slots = [r for r in regs_u][:4]
             while len(slots) < 4:
                 slots.append("—")
-            st.session_state.map_slots[mat] = slots
+            map_slots[mat] = slots
 
     # Cálculo das regiões ocupadas e livres
     regioes_ocupadas = set()
-    for mat_k, slots in st.session_state.map_slots.items():
+    for mat_k, slots in map_slots.items():
         for s in slots:
             if s and s != "—":
                 regioes_ocupadas.add(s)
@@ -298,14 +347,15 @@ def render_tab_config():
         # Ações de Salvamento e Reset
         if btn_salvar:
             with st.spinner("Salvando escala de regiões no banco de dados..."):
-                sucesso = db_manager.salvar_escala_global(st.session_state.map_slots)
+                map_slots_atual = garantir_map_slots(st.session_state, df_ativos=df_ativos, df_map_atual=df_map_atual)
+                sucesso = db_manager.salvar_escala_global(map_slots_atual)
                 
                 db_manager.get_mapeamento_regioes.clear()
                 if sucesso:
                     st.toast("✅ Escala de regiões salva com sucesso!", icon="💾")
                     st.success("Escala de regiões salva com sucesso!")
                     time.sleep(0.8)
-                    st.session_state.pop('map_slots', None)
+                    st.session_state['map_slots'] = construir_map_slots(df_ativos, db_manager.get_mapeamento_regioes())
                     for k in list(st.session_state.keys()):
                         if isinstance(k, str) and (k.startswith('sel_slot_') or k.startswith('inp_slot_')):
                             st.session_state.pop(k, None)
@@ -314,7 +364,8 @@ def render_tab_config():
                     st.error("Ocorreu um erro ao salvar algumas regiões. Verifique os logs.")
 
         if btn_reset:
-            st.session_state.pop('map_slots', None)
+            db_manager.get_mapeamento_regioes.clear()
+            st.session_state['map_slots'] = construir_map_slots(df_ativos, db_manager.get_mapeamento_regioes())
             for k in list(st.session_state.keys()):
                 if isinstance(k, str) and (k.startswith('sel_slot_') or k.startswith('inp_slot_')):
                     st.session_state.pop(k, None)
@@ -342,8 +393,9 @@ def render_tab_config():
                 novo_val = digitado
                 st.session_state[key] = digitado
 
+            map_slots_atual = garantir_map_slots(st.session_state)
             desocupados = aplicar_transferencia_slot(
-                st.session_state.map_slots,
+                map_slots_atual,
                 matricula,
                 slot_idx,
                 novo_val,
@@ -369,9 +421,10 @@ def render_tab_config():
                     )
                 
                 slots_cols = [c1, c2, c3, c4]
+                map_slots_atual = garantir_map_slots(st.session_state, df_ativos=df_ativos, df_map_atual=df_map_atual)
                 for i_slot, col_slot in enumerate(slots_cols):
                     with col_slot:
-                        val_atual = st.session_state.map_slots[mat][i_slot]
+                        val_atual = map_slots_atual.get(mat, ["—", "—", "—", "—"])[i_slot]
                         val_str = val_atual if val_atual != "—" else ""
                         key_w = f"inp_slot_{mat}_{i_slot}"
                         

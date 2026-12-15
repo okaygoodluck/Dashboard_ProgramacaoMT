@@ -4,6 +4,7 @@ import glob
 import os
 import threading
 import time
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -32,17 +33,17 @@ FERIADOS_BASE = [
     "2026-01-01", "2026-01-02", "2026-02-16", "2026-02-17", "2026-02-18",
     "2026-04-03", "2026-04-20", "2026-04-21", "2026-05-01", "2026-06-04",
     "2026-08-15", "2026-09-07", "2026-10-12", "2026-11-02", "2026-11-15",
-    "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-25", "2026-12-31",
+    "2026-11-20", "2026-12-07", "2026-12-08", "2026-12-24", "2026-12-25", "2026-12-31",
     "2027-01-01", "2027-02-08", "2027-02-09", "2027-02-10", "2027-03-26",
     "2027-04-21", "2027-05-01", "2027-05-27", "2027-08-15", "2027-09-07",
     "2027-10-12", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-08",
-    "2027-12-25", "2027-12-31",
+    "2027-12-24", "2027-12-25", "2027-12-31",
 ]
 
 _FERIADOS_NP = np.array(FERIADOS_BASE, dtype="datetime64[D]")
 _CACHE_LOCK = threading.Lock()
-_CACHE_TTL = 60.0
-_CACHE_STATE = {"ts": 0.0, "bundle": None}
+_CACHE_TTL = 300.0
+_CACHE_STATE: dict[str, Any] = {"ts": 0.0, "bundle": None}
 
 
 @dataclass
@@ -151,17 +152,22 @@ def get_period_presets(hoje_date: date, max_date: date) -> dict:
                 ).date()
             )
         date_du8, date_du9, date_du10, date_du11 = _du(8), _du(9), _du(10), _du(11)
+        date_du30, date_du60 = _du(30), _du(60)
     except Exception:
         date_du8 = ajustar_fim_periodo(hoje_date + timedelta(days=10))
         date_du9 = ajustar_fim_periodo(hoje_date + timedelta(days=11))
         date_du10 = ajustar_fim_periodo(hoje_date + timedelta(days=12))
         date_du11 = ajustar_fim_periodo(hoje_date + timedelta(days=13))
+        date_du30 = ajustar_fim_periodo(hoje_date + timedelta(days=42))
+        date_du60 = ajustar_fim_periodo(hoje_date + timedelta(days=84))
 
     return {
         "8D": (hoje_date, date_du8),
         "9D": (hoje_date, date_du9),
         "10D": (hoje_date, date_du10),
         "11D": (hoje_date, date_du11),
+        "30D": (hoje_date, date_du30),
+        "60D": (hoje_date, date_du60),
         "TODOS": (hoje_date, max(max_date, date_du11)),
     }
 
@@ -399,10 +405,20 @@ def _load_bundle_uncached() -> DatasetBundle:
         df["Matricula"] = df["Matricula_Manobra"].combine_first(df["matricula_travada"]).fillna(df["Matricula_Regiao"])
         df = df.drop(columns=["Solicitacao_str", "solicitacao", "responsavel_travado", "matricula_travada"])
     else:
-        df["Responsavel"] = df["Responsavel_Manobra"].fillna(df["Responsavel_Regiao"])
-        df["Matricula"] = df["Matricula_Manobra"].fillna(df["Matricula_Regiao"])
+        df["Responsavel"] = df["Responsavel_Regiao"].where(pd.isna(df["Responsavel_Manobra"]), df["Responsavel_Manobra"])
+        df["Matricula"] = df["Matricula_Regiao"].where(pd.isna(df["Matricula_Manobra"]), df["Matricula_Manobra"])
 
     df.drop(columns=["Matricula_Manobra", "Responsavel_Manobra"], inplace=True, errors="ignore")
+
+    col_alim_b = next((c for c in df.columns if "alim" in c.lower()), None)
+    res_conj_b = db_manager.carregar_conjuntos_restritos()
+    if col_alim_b and res_conj_b[1] and not df.empty:
+        df["Is_Conjunto_Restrito"] = [
+            db_manager.obter_status_restricao_alimentador(al, rg, conjuntos_res=res_conj_b) in ("RESTRITO", "CONFERIR BI!")
+            for al, rg in zip(df[col_alim_b], df[col_regiao])
+        ]
+    else:
+        df["Is_Conjunto_Restrito"] = False
 
     if db_manager.is_server_mode():
         try:
@@ -508,13 +524,13 @@ def compute_filtered_and_kpis(
 
     if responsavel:
         resp_list = [responsavel] if isinstance(responsavel, str) else list(responsavel)
-        resp_clean = [str(r).strip() for r in resp_list if r and str(r).strip() not in ("Todos", "Todos (Visão Global)")]
+        resp_clean = [r.strip() for r in resp_list if r and r.strip() not in ("Todos", "Todos (Visão Global)")]
         if resp_clean:
             df = df[df["Responsavel"].isin(resp_clean)]
 
     if regiao and bundle.col_regiao in df.columns:
         reg_list = [regiao] if isinstance(regiao, str) else list(regiao)
-        reg_clean = [str(r).strip() for r in reg_list if r and str(r).strip() not in ("Todas", "Todas (Visão Global)")]
+        reg_clean = [r.strip() for r in reg_list if r and r.strip() not in ("Todas", "Todas (Visão Global)")]
         if reg_clean:
             col_s = df[bundle.col_regiao].astype(str).str.strip().str.upper()
             mask_reg = pd.Series(False, index=df.index)
@@ -546,13 +562,8 @@ def compute_filtered_and_kpis(
     else:
         df_chi_critico = df_filtered.iloc[0:0]
 
-    col_alim = next((c for c in df_filtered.columns if "alim" in c.lower()), None)
-    col_reg = next((c for c in df_filtered.columns if "regi" in c.lower()), None)
-    _, set_conj_restr, _ = db_manager.carregar_conjuntos_restritos()
-    if col_alim and set_conj_restr and not df_filtered.empty:
-        def _is_restr(row):
-            return db_manager.is_alimentador_restrito(row.get(col_alim, ""), row.get(col_reg, "") if col_reg else None)
-        df_conjunto_restrito = df_filtered[mask_aprovada & df_filtered.apply(_is_restr, axis=1)]
+    if "Is_Conjunto_Restrito" in df_filtered.columns:
+        df_conjunto_restrito = df_filtered[mask_aprovada & (df_filtered["Is_Conjunto_Restrito"] == True)]
     else:
         df_conjunto_restrito = df_filtered.iloc[0:0]
 
@@ -561,20 +572,21 @@ def compute_filtered_and_kpis(
     qtd_urg = len(df_urgencia)
     qtd_alerta = len(df_alerta)
 
-    try:
-        df_hist = db_manager.get_historico_kpis(dias=1)
-        hoje_iso = date.today().isoformat()
-        needs_upd = df_hist.empty or (df_hist.iloc[0]["data_ref"] != hoje_iso)
-        if needs_upd and total > 0 and db_manager.is_server_mode():
-            db_manager.salvar_kpi_diario({
-                "total": total,
-                "atrasadas": qtd_atr,
-                "alertas": qtd_alerta,
-                "urgencias": qtd_urg,
-                "no_prazo": total - qtd_atr,
-            })
-    except Exception:
-        pass
+    if total > 0 and db_manager.is_server_mode():
+        try:
+            df_hist = db_manager.get_historico_kpis(dias=1)
+            hoje_iso = date.today().isoformat()
+            needs_upd = df_hist.empty or (df_hist.iloc[0]["data_ref"] != hoje_iso)
+            if needs_upd:
+                db_manager.salvar_kpi_diario({
+                    "total": total,
+                    "atrasadas": qtd_atr,
+                    "alertas": qtd_alerta,
+                    "urgencias": qtd_urg,
+                    "no_prazo": total - qtd_atr,
+                })
+        except Exception:
+            pass
 
     kpi_dfs = {
         "total": ("Total Geral", df_filtered),
@@ -612,17 +624,23 @@ def get_aprovadas_paradas_tecnico(resp_d1: str, bundle: DatasetBundle | None = N
     if df_ap.empty:
         return []
 
+    sol_keys = list({s for raw in df_ap[b.col_sol].astype(str).str.strip() if raw for s in (raw, raw.lstrip("0")) if s})
+    if not sol_keys:
+        return []
+
     nova_map: dict[str, datetime] = {}
     conn = None
     try:
         conn = db_manager.get_connection_config(read_only=True)
-        df_ev = pd.read_sql(
-            "SELECT solicitacao, MIN(data_evento) as dt_aprov FROM eventos_diarios WHERE tipo_evento = 'NOVA' GROUP BY solicitacao",
-            conn,
+        cur = conn.cursor()
+        placeholders = ",".join(["?"] * len(sol_keys))
+        cur.execute(
+            f"SELECT solicitacao, MIN(data_evento) as dt_aprov FROM eventos_diarios WHERE tipo_evento = 'NOVA' AND solicitacao IN ({placeholders}) GROUP BY solicitacao",
+            sol_keys,
         )
-        for _, r in df_ev.iterrows():
-            s_norm = str(r["solicitacao"]).strip().lstrip("0")
-            dt_v = pd.to_datetime(r["dt_aprov"], errors="coerce")
+        for sol_val, dt_raw in cur.fetchall():
+            s_norm = str(sol_val).strip().lstrip("0")
+            dt_v = pd.to_datetime(dt_raw, errors="coerce")
             if s_norm and pd.notna(dt_v):
                 nova_map[s_norm] = dt_v.to_pydatetime().replace(tzinfo=None)
     except Exception:

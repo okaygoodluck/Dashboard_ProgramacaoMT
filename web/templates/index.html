@@ -11,6 +11,10 @@
       <form method="post" action="/logout" style="margin: 0;">
         <button type="submit" class="btn-header-logout" title="Encerrar sessão de usuário">🚪 Sair</button>
       </form>
+      <button type="button" id="theme-toggle-btn" class="btn-square" title="Alternar modo claro/escuro"
+        onclick="window.toggleCcpTheme()">
+        ☀️
+      </button>
       <button type="button" class="btn-square" title="Atualizar dados agora (limpar cache e recarregar)"
         hx-post="/refresh" hx-target="#kpis-container" hx-indicator="#hdr-spin">
         🔄
@@ -53,7 +57,7 @@
     <div id="extrator-msg" style="margin-top: 12px;"></div>
   </div>
   {% else %}
-  <div id="kpis-container" hx-get="/partials/kpis" hx-trigger="every 600s" hx-swap="innerHTML">
+  <div id="kpis-container" hx-post="/refresh" hx-trigger="every 300s" hx-swap="innerHTML" hx-indicator="#hdr-spin">
     {% include "partials/kpis_bar.html" %}
   </div>
 

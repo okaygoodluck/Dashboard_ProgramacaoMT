@@ -48,13 +48,36 @@ HOLIDAYS_BH_2026 = [
     (11, 20, "Consciência Negra"),
     (12, 7, "Imaculada Conceição (emenda)"),
     (12, 8, "Imaculada Conceição"),
+    (12, 24, "Véspera de Natal"),
+    (12, 25, "Natal"),
+    (12, 31, "Véspera de Ano Novo")
+]
+
+HOLIDAYS_BH_2027 = [
+    (1, 1, "Confraternização Universal"),
+    (2, 8, "Segunda de Carnaval"),
+    (2, 9, "Terça de Carnaval"),
+    (2, 10, "Quarta de Cinzas"),
+    (3, 26, "Paixão de Cristo"),
+    (4, 21, "Tiradentes"),
+    (5, 1, "Dia do Trabalhador"),
+    (5, 27, "Corpus Christi"),
+    (8, 15, "Assunção de N. Sra."),
+    (9, 7, "Independência do Brasil"),
+    (10, 12, "N. Sra. Aparecida"),
+    (11, 2, "Finados"),
+    (11, 15, "Proclamação da República"),
+    (11, 20, "Consciência Negra"),
+    (12, 8, "Imaculada Conceição"),
+    (12, 24, "Véspera de Natal"),
     (12, 25, "Natal"),
     (12, 31, "Véspera de Ano Novo")
 ]
 
 def get_holiday_info(d: date):
     """Retorna o nome do feriado caso a data seja um feriado cadastrado."""
-    h_list = HOLIDAYS_BH_2025 if d.year == 2025 else (HOLIDAYS_BH_2026 if d.year == 2026 else [])
+    h_map = {2025: HOLIDAYS_BH_2025, 2026: HOLIDAYS_BH_2026, 2027: HOLIDAYS_BH_2027}
+    h_list = h_map.get(d.year, [])
     for month, day, name in h_list:
         if d.month == month and d.day == day:
             return name

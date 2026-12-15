@@ -32,7 +32,7 @@
     {% if resumo_prod %}
     <hr class="divider">
     <h4 class="sub-title">Produtividade Média</h4>
-    <div class="kpi-grid-4">
+    <div class="kpi-grid-3">
       <div class="metric-box">
         <div class="metric-label">Média Aprovadas / dia útil</div>
         <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_novas | default(0.0)) }}</div>
@@ -43,6 +43,22 @@
         <div class="metric-label">Média Enviadas ao CONDIS / dia útil</div>
         <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_condis) }}</div>
         <div class="metric-help">{{ resumo_prod.total_condis }} envios em {{ resumo_prod.dias_uteis }} d.u.</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Média Reprovadas/Canceladas / dia útil</div>
+        <div class="metric-val">{{ "%.1f"|format(resumo_prod.media_reprovadas | default(0.0)) }}</div>
+        <div class="metric-help">{{ resumo_prod.total_reprovadas | default(0) }} reprov./canc. em {{
+          resumo_prod.dias_uteis }} d.u.</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Score de Vazão (CONDIS + Reprov. / Aprov.)</div>
+        {% set sc = resumo_prod.score_produtividade %}
+        {% set sc_color = "#10b981" if (sc is none or sc >= 100) else ("#f59e0b" if sc >= 80 else "#ef4444") %}
+        <div class="metric-val" style="color: {{ sc_color }};">
+          {% if sc is none %}100%+{% else %}{{ "%.1f"|format(sc) }}%{% endif %}
+        </div>
+        <div class="metric-help">Saída: {{ "%.1f"|format(resumo_prod.media_saida_total | default(0.0)) }} vs Entrada: {{
+          "%.1f"|format(resumo_prod.media_novas | default(0.0)) }} /d.u.</div>
       </div>
       <div class="metric-box">
         <div class="metric-label">Estoque Médio Retido / dia útil</div>
@@ -96,24 +112,25 @@
         📋 Relatório de Aprovadas Paradas ({{ aprovadas_paradas_rows | length }})
       </summary>
       {% if aprovadas_paradas_rows %}
-        <div class="data-table-wrap" style="margin-top: 8px;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                {% for c in aprovadas_paradas_cols %}<th>{{ c }}</th>{% endfor %}
-              </tr>
-            </thead>
-            <tbody>
-              {% for r in aprovadas_paradas_rows %}
-              <tr>
-                {% for c in aprovadas_paradas_cols %}<td>{{ r[c] }}</td>{% endfor %}
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+      <div class="data-table-wrap" style="margin-top: 8px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              {% for c in aprovadas_paradas_cols %}<th>{{ c }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in aprovadas_paradas_rows %}
+            <tr>
+              {% for c in aprovadas_paradas_cols %}<td>{{ r[c] }}</td>{% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% else %}
-        <div class="alert alert-info" style="margin-top: 8px;">Nenhuma solicitação APROVADA parada há mais de 2 dias para este técnico.</div>
+      <div class="alert alert-info" style="margin-top: 8px;">Nenhuma solicitação APROVADA parada há mais de 2 dias para
+        este técnico.</div>
       {% endif %}
     </details>
     {% endif %}

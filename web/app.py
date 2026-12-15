@@ -872,6 +872,8 @@ def _build_equipe_ctx(bundle: data_engine.DatasetBundle, resp: str, regioes: lis
         "9D": (hoje.isoformat(), bundle.presets["9D"][1].isoformat()),
         "10D": (hoje.isoformat(), bundle.presets["10D"][1].isoformat()),
         "11D": (hoje.isoformat(), bundle.presets["11D"][1].isoformat()),
+        "30D": (hoje.isoformat(), bundle.presets["30D"][1].isoformat()),
+        "60D": (hoje.isoformat(), bundle.presets["60D"][1].isoformat()),
         "TODOS": (limite_inf.isoformat(), max(bundle.max_date, bundle.default_max).isoformat()),
     }
     eq_ini_s = dt_ini or hoje.isoformat()

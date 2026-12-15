@@ -4,7 +4,12 @@ import sys
 import os
 
 sys.path.insert(0, os.path.abspath('.'))
-from views.tab_config import formatar_nome_exibicao, aplicar_transferencia_slot
+from views.tab_config import (
+    formatar_nome_exibicao,
+    aplicar_transferencia_slot,
+    construir_map_slots,
+    garantir_map_slots,
+)
 import db_manager
 
 class TestEscalaRegioes(unittest.TestCase):
@@ -76,6 +81,37 @@ class TestEscalaRegioes(unittest.TestCase):
         self.assertEqual(desocupados_mesmo, [('tec_b', 0)])
         self.assertEqual(map_slots['tec_b'][0], '—')
         self.assertEqual(map_slots['tec_b'][2], 'PM')
+
+    def test_garantir_map_slots_reconstroi_quando_ausente(self):
+        """Verifica se garantir_map_slots reconstrói map_slots do banco quando ausente no session_state."""
+        from unittest.mock import patch
+
+        session_state_mock = {}
+        df_users_mock = pd.DataFrame([
+            {'matricula': 'tec_a', 'nome': 'TECNICO A', 'nivel': 'Usuario'},
+            {'matricula': 'tec_b', 'nome': 'TECNICO B', 'nivel': 'Usuario'},
+            {'matricula': 'tec_off', 'nome': 'TECNICO DESLIGADO', 'nivel': 'Usuario'},
+        ])
+        df_map_mock = pd.DataFrame([
+            {'matricula': 'tec_a', 'sigla_regiao': 'BH'},
+            {'matricula': 'tec_a', 'sigla_regiao': 'NL'},
+        ])
+
+        with patch('views.tab_config.db_manager.listar_usuarios', return_value=df_users_mock), \
+             patch('views.tab_config.db_manager.get_mapeamento_regioes', return_value=df_map_mock):
+            resultado = garantir_map_slots(session_state_mock)
+
+        self.assertIn('map_slots', session_state_mock)
+        self.assertEqual(resultado['tec_a'], ['BH', 'NL', '—', '—'])
+        self.assertEqual(resultado['tec_b'], ['—', '—', '—', '—'])
+        self.assertNotIn('tec_off', resultado)
+
+    def test_aplicar_transferencia_slot_matricula_ausente(self):
+        """Verifica se aplicar_transferencia_slot inicializa slots se a matrícula não existir em map_slots."""
+        map_slots = {}
+        desocupados = aplicar_transferencia_slot(map_slots, 'tec_novo', 1, 'BH')
+        self.assertEqual(desocupados, [])
+        self.assertEqual(map_slots['tec_novo'], ['—', 'BH', '—', '—'])
 
     def test_atribuir_regioes_limite_4_slots(self):
         """Verifica se a atribuição salva com sucesso listas de até 4 regiões no banco (Isolado em Memória)."""
